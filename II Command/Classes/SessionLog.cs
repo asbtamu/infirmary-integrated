@@ -25,7 +25,7 @@ namespace IICMD {
 
         public record Vitals (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T);
 
-        public record Entry (DateTime Wall, double Elapsed, string Event, string? Step, string? Detail, Vitals? Vitals);
+        public record Entry (DateTime Wall, double Elapsed, string Event, string? Step, string? Detail, Vitals? Vitals, string? StepUuid = null);
 
         public static string DefaultFolder { get; } = Path.Combine (
             Environment.GetFolderPath (Environment.SpecialFolder.MyDocuments),
@@ -41,7 +41,13 @@ namespace IICMD {
         private readonly object _Lock = new ();
         private bool _WriteFailed = false;
 
-        private const string Header = "wall_time,elapsed_s,event,step,detail,hr,nsbp,ndbp,spo2,rr,etco2,temp_c";
+        /* Format 2 appends four columns to format 1's twelve, so a positional format-1 reader still works.
+         * A consumer (the EHR's importer) pins this header exactly: change it only with a new Version. */
+        public const int Version = 2;
+        public const string Header = "wall_time,elapsed_s,event,step,detail,hr,nsbp,ndbp,spo2,rr,etco2,temp_c,utc_time,step_uuid,run_id,log_version";
+
+        /* One per loaded scenario: lets a consumer recognise the same run whatever the file is renamed to */
+        public string RunId { get; } = Guid.NewGuid ().ToString ();
 
         public SessionLog (string roomName, string scenarioName, string? folder = null) {
             RoomName = roomName;
@@ -59,8 +65,8 @@ namespace IICMD {
             Append (Header);
         }
 
-        public void Add (string evt, string? step = null, string? detail = null, Vitals? vitals = null) {
-            Entry e = new (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals);
+        public void Add (string evt, string? step = null, string? detail = null, Vitals? vitals = null, string? stepUuid = null) {
+            Entry e = new (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals, stepUuid);
 
             lock (_Lock)
                 Entries.Add (e);
@@ -68,7 +74,7 @@ namespace IICMD {
             Append (ToCsv (e));
         }
 
-        public static string ToCsv (Entry e) {
+        public string ToCsv (Entry e) {
             Vitals? v = e.Vitals;
             string [] fields = {
                 e.Wall.ToString ("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -77,6 +83,8 @@ namespace IICMD {
                 v?.HR.ToString () ?? "", v?.NSBP.ToString () ?? "", v?.NDBP.ToString () ?? "",
                 v?.SPO2.ToString () ?? "", v?.RR.ToString () ?? "", v?.ETCO2.ToString () ?? "",
                 v?.T.ToString ("0.0", CultureInfo.InvariantCulture) ?? "",
+                e.Wall.ToUniversalTime ().ToString ("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+                e.StepUuid ?? "", RunId, Version.ToString (CultureInfo.InvariantCulture),
             };
             return String.Join (",", fields.Select (CsvField));
         }

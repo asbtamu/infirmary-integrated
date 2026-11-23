@@ -143,13 +143,13 @@ namespace IICMD {
 
             Log = new SessionLog (RoomName,
                 !String.IsNullOrEmpty (Scenario.Name) ? Scenario.Name : Path.GetFileNameWithoutExtension (filepath));
-            Log.Add ("session_start", StepName (Scenario.Current), $"Loaded {Path.GetFileName (filepath)}", CurrentVitals ());
+            LogEvent ("session_start", $"Loaded {Path.GetFileName (filepath)}", CurrentVitals ());
 
             return true;
         }
 
         private void UnloadScenario () {
-            Log?.Add ("session_end", StepName (Scenario?.Current), null, CurrentVitals ());
+            LogEvent ("session_end", null, CurrentVitals ());
             Log = null;
 
             if (Scenario is not null) {
@@ -177,7 +177,7 @@ namespace IICMD {
             HookPhysiology ();
             _ = PostCurrentStep ();
 
-            Log?.Add ("step", StepName (Scenario?.Current), _NextStepCause ?? "step timer", CurrentVitals ());
+            LogEvent ("step", _NextStepCause ?? "step timer", CurrentVitals ());
             _NextStepCause = null;
 
             StepChanged?.Invoke (this, EventArgs.Empty);
@@ -198,7 +198,7 @@ namespace IICMD {
             if (resp != Server.ServerResponse.Success)
                 Mirror.Status = Mirror.Statuses.INACTIVE;
             else
-                Log?.Add ("broadcast_start", StepName (Scenario?.Current), Mirror.Accession);
+                LogEvent ("broadcast_start", Mirror.Accession);
 
             return resp;
         }
@@ -226,7 +226,7 @@ namespace IICMD {
                     Server);
             } catch { } finally {
                 Mirror.Status = Mirror.Statuses.INACTIVE;
-                Log?.Add ("broadcast_stop", StepName (Scenario?.Current));
+                LogEvent ("broadcast_stop");
                 _PostLock.Release ();
             }
         }
@@ -376,7 +376,7 @@ namespace IICMD {
                 return;
 
             if (!Scenario.ProgressTimer.IsPaused)
-                Log?.Add ("step_timer_pause", StepName (Scenario.Current));
+                LogEvent ("step_timer_pause");
             await Scenario.PauseStep ();
         }
 
@@ -385,7 +385,7 @@ namespace IICMD {
                 return;
 
             if (Scenario.ProgressTimer.IsPaused)
-                Log?.Add ("step_timer_resume", StepName (Scenario.Current));
+                LogEvent ("step_timer_resume");
             await Scenario.PlayStep ();
         }
 
@@ -402,16 +402,19 @@ namespace IICMD {
 
             /* Into the session log too: a monitor that dropped out mid-scenario matters in a debrief */
             if (Reception.Supported && now != was)
-                Log?.Add (now ? "receiver_connected" : "receiver_lost", StepName (Scenario?.Current));
+                LogEvent (now ? "receiver_connected" : "receiver_lost");
         }
 
         /* Called every few seconds by the dashboard so the debrief has a vitals trace */
-        public void LogVitalsSample () => Log?.Add ("vitals", StepName (Scenario?.Current), null, CurrentVitals ());
+        public void LogVitalsSample () => LogEvent ("vitals", null, CurrentVitals ());
 
         private SessionLog.Vitals? CurrentVitals () {
             Physiology? p = Physiology;
             return p is null ? null : new (p.HR, p.NSBP, p.NDBP, p.SPO2, p.RR, p.ETCO2, p.T);
         }
+
+        private void LogEvent (string evt, string? detail = null, SessionLog.Vitals? vitals = null)
+            => Log?.Add (evt, StepName (Scenario?.Current), detail, vitals, Scenario?.Current?.UUID);
 
         private static string StepName (Scenario.Step? step)
             => step is null ? "" : !String.IsNullOrEmpty (step.Name) ? step.Name : "(unnamed step)";
@@ -476,7 +479,7 @@ namespace IICMD {
                 p.VS_Settings.RR_IE_I, p.VS_Settings.RR_IE_E);
 
             if (changes.Count > 0)
-                Log?.Add ("vitals_override", StepName (Scenario?.Current), String.Join ("; ", changes),
+                LogEvent ("vitals_override", String.Join ("; ", changes),
                     new SessionLog.Vitals (hr, nsbp, ndbp, spo2, rr, etco2, t));
 
             _ = PostCurrentStep ();                 // Push immediately rather than waiting for the 5 s re-post
