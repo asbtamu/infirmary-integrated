@@ -22,7 +22,9 @@ namespace II.Server {
 
         public Statuses Status = Statuses.INACTIVE;
 
-        public static string DefaultServer = "http://server.infirmary-integrated.com/";
+        /* Institutional deployment: empty, not upstream's public relay. A room or control PC with no
+         * address configured must fail closed rather than send a room's state to a third party. */
+        public static string DefaultServer = "";
         
         public string ServerAddress = DefaultServer,
             PasswordAccess = "",

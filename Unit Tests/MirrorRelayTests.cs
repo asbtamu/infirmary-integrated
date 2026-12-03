@@ -54,6 +54,19 @@ namespace Tests {
             return step;
         }
 
+        /* No relay address must never fall back to upstream's public server */
+        [TestMethod]
+        public async Task NoServerAddress_FailsClosed () {
+            Assert.AreEqual ("", Mirror.DefaultServer);
+
+            Mirror m = new (new II.Timer ()) { Status = Mirror.Statuses.HOST, Accession = "NOSERVER", PasswordEdit = "E" };
+            Assert.AreEqual ("", m.ServerAddress);
+
+            Assert.AreEqual (Server.ServerResponse.ErrorNameResolution, await Server.Post_StepMirror (m, "HR:80", DateTime.UtcNow));
+            Assert.AreEqual (Server.ServerResponse.ErrorNameResolution, (await new Server (new II.Timer ()).Get_StepMirror (m)).Item1);
+            Assert.IsFalse ((await Server.Get_MirrorReadAge (m)).Supported);
+        }
+
         [TestMethod]
         public async Task PostThenGet_RoundTripsThroughRelay () {
             if (_Relay is null) Assert.Inconclusive ("Python not available");

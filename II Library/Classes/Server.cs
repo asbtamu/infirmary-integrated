@@ -68,6 +68,9 @@ namespace II.Server {
         }
 
         public async Task<(ServerResponse, Scenario.Step?)> Get_StepMirror (Mirror m) {
+            if (String.IsNullOrWhiteSpace (m.ServerAddress))        // No relay configured: fail closed
+                return (ServerResponse.ErrorNameResolution, null);
+
             try {
                 string requri = FormatForPHP (
                     $"{m.ServerAddress}{(m.ServerAddress.EndsWith ('/') ? String.Empty : '/')}"
@@ -106,6 +109,9 @@ namespace II.Server {
          * this accession. Supported is false on a relay without the endpoint (upstream PHP: 404) or when
          * unreachable; Age is null when no client has read it yet. Authenticated with the edit password. */
         public static async Task<(bool Supported, int? Age)> Get_MirrorReadAge (Mirror m) {
+            if (String.IsNullOrWhiteSpace (m.ServerAddress))        // No relay configured: fail closed
+                return (false, null);
+
             try {
                 string requri = FormatForPHP (
                     $"{m.ServerAddress}{(m.ServerAddress.EndsWith ('/') ? String.Empty : '/')}"
@@ -125,6 +131,9 @@ namespace II.Server {
             if (String.IsNullOrEmpty (pStr) || pUp is null) {
                 return ServerResponse.NA;
             }
+
+            if (String.IsNullOrWhiteSpace (m.ServerAddress))        // No relay configured: fail closed
+                return ServerResponse.ErrorNameResolution;
             
             try {
                 string requri = FormatForPHP (

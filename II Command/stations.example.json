@@ -1,6 +1,6 @@
 {
  "campus": "HOU 3rd floor",
- "server": "http://server.infirmary-integrated.com/",
+ "server": "http://RELAY-HOST:8480/",
  "rows": 5,
  "cols": 7,
  "cells": [

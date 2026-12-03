@@ -59,6 +59,8 @@ key that "encrypts" the step is a **constant compiled into every copy of II Libr
 obfuscation, not encryption.
 
 - Keep it on the lab LAN. The firewall rule admits only the sim floor's subnet.
+- There is no default relay. With no address configured, II Command and room PCs refuse to
+  broadcast or receive; they never fall back to upstream's public server.
 - Simulated vitals only. Nothing real or identifying goes in a scenario.
 - Accessions are one flat namespace. The edit password is what stops anyone else overwriting a
   room, so stations in `stations.json` always have one.

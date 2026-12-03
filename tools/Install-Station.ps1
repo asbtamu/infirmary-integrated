@@ -22,7 +22,8 @@ if (-not $Share) { $Share = Split-Path -Parent $MyInvocation.MyCommand.Path }   
 $stations = Get-Content (Join-Path $Share 'stations.json') -Raw | ConvertFrom-Json
 $st = $stations.stations.PSObject.Properties | Where-Object { $_.Name -eq $Station } | Select-Object -First 1 -ExpandProperty Value
 if (-not $st) { throw "No station '$Station' in stations.json. Known: $($stations.stations.PSObject.Properties.Name -join ', ')" }
-$server = if ($stations.server) { $stations.server } else { 'http://server.infirmary-integrated.com/' }
+if (-not $stations.server) { throw 'stations.json has no "server": set the relay address (see II Server\Setup.md). There is no default.' }
+$server = $stations.server
 
 # Launcher arguments go through cmd: refuse anything it would reinterpret
 foreach ($v in $st.accession, $st.passwordAccess, $server) {
