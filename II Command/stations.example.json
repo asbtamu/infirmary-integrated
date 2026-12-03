@@ -1,5 +1,5 @@
 {
- "campus": "HOU 3rd floor",
+ "campus": "Example floor",
  "server": "http://RELAY-HOST:8480/",
  "rows": 5,
  "cols": 7,
@@ -9,21 +9,21 @@
    0,
    1,
    1,
-   "3rd"
+   "Floor"
   ],
   [
    1,
    0,
    2,
    2,
-   "305"
+   "Room A"
   ],
   [
    1,
    2,
    1,
    1,
-   "305a"
+   "A1"
   ],
   [
    1,
@@ -65,7 +65,7 @@
    0,
    2,
    2,
-   "304"
+   "Room B"
   ],
   [
    3,
@@ -79,31 +79,31 @@
    2,
    1,
    1,
-   "304a"
+   "B1"
   ]
  ],
  "stations": {
   "SIM1": {
    "name": "Sim 1",
-   "accession": "HOUSIM1",
+   "accession": "SIMROOM1",
    "passwordAccess": "CHANGEME",
    "passwordEdit": "CHANGEME"
   },
   "SIM2": {
    "name": "Sim 2",
-   "accession": "HOUSIM2",
+   "accession": "SIMROOM2",
    "passwordAccess": "CHANGEME",
    "passwordEdit": "CHANGEME"
   },
   "SIM3": {
    "name": "Sim 3",
-   "accession": "HOUSIM3",
+   "accession": "SIMROOM3",
    "passwordAccess": "CHANGEME",
    "passwordEdit": "CHANGEME"
   },
   "SIM4": {
    "name": "Sim 4",
-   "accession": "HOUSIM4",
+   "accession": "SIMROOM4",
    "passwordAccess": "CHANGEME",
    "passwordEdit": "CHANGEME"
   }

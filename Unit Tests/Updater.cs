@@ -74,6 +74,22 @@ namespace Tests {
             Assert.IsNull (Prepare ());
         }
 
+        /* The share's path is deployment config: nothing compiled in, so an unconfigured build never updates */
+        [TestMethod]
+        public void Share_IsEmptyUnlessConfigured () {
+            string? old = Environment.GetEnvironmentVariable ("II_UPDATE_SHARE");
+
+            try {
+                Environment.SetEnvironmentVariable ("II_UPDATE_SHARE", null);
+                Assert.AreEqual ("", Updater.Share);                    // No update-share.txt beside the test dll
+
+                Environment.SetEnvironmentVariable ("II_UPDATE_SHARE", @" X:\share ");
+                Assert.AreEqual (@"X:\share", Updater.Share);
+            } finally {
+                Environment.SetEnvironmentVariable ("II_UPDATE_SHARE", old);
+            }
+        }
+
         [TestMethod]
         public void MissingShare_IsNormalLaunch ()
             => Assert.IsNull (Updater.Prepare ("sim", "1.0.0", Path.Combine (_Dir, "nope"), _Install, "app.exe", Array.Empty<string> ()));

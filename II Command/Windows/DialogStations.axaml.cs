@@ -2,7 +2,7 @@
  * Infirmary Integrated Command
  *
  * "Which stations?" -- the Add Room picker. Draws the floor plan from StationMap the way
- * OSCEtime's board does (a label ending in CONTROL is a black booth, an empty label is filler,
+ * the lab's room board does (a label ending in CONTROL is a black booth, an empty label is filler,
  * a station is a clickable room) and returns the stations clicked. Stations already on the
  * dashboard are shown but can't be picked twice.
  */

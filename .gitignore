@@ -344,5 +344,5 @@ OpenCover/
 simchart-source/
 simchart-source-*.zip
 
-# Update packages and stations.json (credentials) for H:\Sim Techs\updates\ii
+# Update packages and stations.json (credentials) staged for the update share
 updates-out/

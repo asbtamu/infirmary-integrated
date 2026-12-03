@@ -3,32 +3,33 @@
   Install (or remove) the II mirror relay as a boot-time scheduled task on the campus relay PC.
 
 .DESCRIPTION
-  Run in an ADMIN PowerShell on the relay PC (Houston: 23-ENGM-8Q0XR33, 10.116.17.30), from a
+  Run in an ADMIN PowerShell on the relay PC, from a
   folder holding this script and mirror_relay.py (Install-Relay.cmd does this for you):
 
       Set-ExecutionPolicy -Scope Process Bypass
       .\install-mirror-relay.ps1
 
-  Same pattern as OSCEtime's "OSCEtime Relay companion" task on this PC, and deliberately a
-  separate task: an II fault must never touch camera privacy. Copies mirror_relay.py to
+  Deliberately its own task, separate from anything else the PC hosts: an II fault must never
+  take another service down with it. Copies mirror_relay.py to
   C:\relay\ii, registers task "II Mirror Relay" (runs as SYSTEM at boot, restarts a minute after
   a crash, logs to C:\relay\logs\IIMirrorRelay.log), opens TCP 8480 to the sim floor's subnet
   only, then checks that a step can be posted and read back.
 
-  Afterwards point II at it: "server": "http://10.116.17.30:8480/" in stations.json on the
+  Afterwards point II at it: "server": "http://<this PC>:8480/" in stations.json on the
   update share, then re-run Install-Station.ps1 on each room PC so its launcher carries the
   new address. II Command picks it up from stations.json via "+ Add Room".
 
 .PARAMETER AllowFrom
-  Who may reach port 8480. Default covers the control PCs and sim rooms seen so far
-  (10.116.16.x and 10.116.17.x); widen it if a room PC on another subnet can't connect.
+  Who may reach port 8480: the subnet(s) holding the control PCs and sim rooms, e.g.
+  192.168.10.0/24. Required; there is no default, so the rule is never wider than you chose.
 
 .PARAMETER Uninstall
   Stop and remove the task and firewall rule. C:\relay\ii is left in place.
 #>
 param(
     [int]$Port = 8480,
-    [string]$AllowFrom = "10.116.16.0/23",
+    [Parameter(Mandatory, HelpMessage = "Subnet allowed to reach the relay, e.g. 192.168.10.0/24")]
+    [string]$AllowFrom,
     [string]$InstallDir = "C:\relay\ii",
     [string]$LogDir = "C:\relay\logs",
     [switch]$Uninstall

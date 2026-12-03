@@ -9,6 +9,6 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 cd /d "%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\install-mirror-relay.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\install-mirror-relay.ps1" %*
 echo.
 pause

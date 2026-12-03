@@ -1,6 +1,6 @@
 """Infirmary Integrated mirror relay: a stdlib-only stand-in for the upstream PHP + MySQL relay.
 
-Runs on the campus relay PC (see Setup.md) as its own service, apart from OSCEtime's relay, so a
+Runs on the campus relay PC (see Setup.md) as its own service, apart from anything else it hosts, so a
 fault here can never touch camera privacy. II Command posts each room's current step; room PCs
 running II:SIM --receive poll for it every 5 s. Speaks exactly what II Library/Classes/Server.cs
 sends and parses, so II needs no change beyond the server address:

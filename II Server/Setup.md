@@ -4,8 +4,9 @@ The relay is the only server-side piece of Infirmary Integrated: II Command post
 current step, and each room PC (II:SIM `--receive`) reads it back every 5 seconds. Everything
 else (physiology, waveforms, scenarios) runs in the desktop applications.
 
-**Houston runs it on the OSCEtime relay PC**, `23-ENGM-8Q0XR33` (10.116.17.30), port **8480**,
-as its own boot-time scheduled task (**II Mirror Relay**) beside OSCEtime's. It is `mirror_relay.py`: one stdlib
+**Run it on one always-on PC on the lab network**, port **8480**, as its own boot-time scheduled
+task (**II Mirror Relay**). Which PC, its address and the lab's subnet are site configuration and
+are kept out of this repository. It is `mirror_relay.py`: one stdlib
 Python file, no database and no web server. The upstream PHP scripts in this folder
 (`mirror_get.php`, `mirror_post.php`, `version.php`) are kept for reference only.
 
@@ -32,10 +33,9 @@ address. `mirror_status.php` is ours; on the upstream relay it is a 404, and the
 
    It copies the relay to `C:\relay\ii` and registers scheduled task **II Mirror Relay** (runs as SYSTEM at
    boot, restarts a minute after a crash, logs to `C:\relay\logs\IIMirrorRelay.log`). It opens TCP 8480 on
-   Domain/Private networks to `10.116.16.0/23` only (`-AllowFrom` to widen), then proves a
+   Domain/Private networks to the subnet you give as `-AllowFrom` (it asks if you don't), then proves a
    step can be posted and read back. Re-running it is safe; `-Uninstall` removes it.
-3. Set `"server": "http://10.116.17.30:8480/"` in `stations.json` on
-   `H:\Sim Techs\updates\ii`.
+3. Set `"server": "http://<relay address>:8480/"` in `stations.json` on the update share.
 4. Re-run `Install-Station.ps1 -Station SIMn` on each room PC so its launcher carries the new
    address.
 5. II Command picks the address up through **+ Add Room**. For blank rooms, also set it in the

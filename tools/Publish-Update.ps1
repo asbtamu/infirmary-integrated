@@ -1,10 +1,12 @@
 <#
   Builds update packages for the share that II:SIM and II Command update from at startup
   (II Library\Classes\Updater.cs). Output is a folder to copy, as-is, onto
-  H:\Sim Techs\updates\ii -- e.g. write it to a USB drive with -Out E:\ii.
+  the update share -- e.g. write it to a USB drive with -Out E:\ii. -Share is that share's path as
+  the stations see it; it is written into each package (update-share.txt) so the source never
+  names it.
 
-    tools\Publish-Update.ps1                         # both apps, into .\updates-out
-    tools\Publish-Update.ps1 -Product sim -Out E:\ii
+    tools\Publish-Update.ps1 -Share <share>                         # both apps, into .\updates-out
+    tools\Publish-Update.ps1 -Share <share> -Product sim -Out E:\ii
 
   Bump <Version> in the app's .csproj first: stations only take a build whose version is
   higher than their own. The version is read back from the built dll, so the manifest can
@@ -15,6 +17,7 @@
   or half-copied zip -- harmless (hash mismatch, logged, retried next launch), but noisy.
 #>
 param(
+    [Parameter(Mandatory)] [string] $Share,
     [ValidateSet('sim', 'command', 'all')] [string] $Product = 'all',
     [string] $Out = (Join-Path (Get-Location) 'updates-out')
 )
@@ -43,6 +46,8 @@ foreach ($key in $(if ($Product -eq 'all') { 'sim', 'command' } else { $Product 
     dotnet publish (Join-Path $root $app.Project) -c Release -r win-x64 --self-contained false -o $pub
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $key" }
 
+    Set-Content -Path (Join-Path $pub 'update-share.txt') -Value $Share -Encoding ascii   # Updater.ShareFile
+
     $version = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $pub $app.Dll)).Version.ToString(3)
     $zipName = "$($app.Name)_$version.zip"
     $zip = Join-Path $Out $zipName
@@ -62,4 +67,4 @@ Copy-Item (Join-Path $PSScriptRoot 'Install-Station.ps1') $Out -Force   # Room P
 $tmp = "$manifestPath.tmp"
 $manifest | ConvertTo-Json | Set-Content -Path $tmp -Encoding ascii
 Move-Item $tmp $manifestPath -Force
-Write-Host "Copy the contents of $Out to H:\Sim Techs\updates\ii"
+Write-Host "Copy the contents of $Out to $Share"

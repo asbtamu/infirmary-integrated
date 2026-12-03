@@ -2,8 +2,8 @@
  * Infirmary Integrated Command
  *
  * The lab's room PCs ("stations") and the floor plan the Add Room picker draws them on.
- * The plan uses OSCEtime's board format (engine/campus_layout.py): a rows x cols grid of
- * [row, col, rowspan, colspan, text] cells, so a floor plan baked for OSCEtime pastes in as-is.
+ * The plan is a rows x cols grid of [row, col, rowspan, colspan, text] cells, the same board
+ * format the lab's other tools use, so an existing floor plan pastes in as-is.
  *
  * Each station carries the fixed credentials its room PC's launcher was made with. Read from
  * stations.json on the update share first, so both control PCs share one copy and credentials
@@ -28,10 +28,10 @@ namespace IICMD {
         public List<Cell> Cells { get; init; } = new ();
         public Dictionary<string, Station> Stations { get; init; } = new (StringComparer.OrdinalIgnoreCase);
 
-        public static IEnumerable<string> SearchPaths () => new [] {
-            Path.Combine (II.Updater.Share, "stations.json"),
-            Path.Combine (AppContext.BaseDirectory, "stations.json"),
-        };
+        public static IEnumerable<string> SearchPaths ()
+            => new [] { II.Updater.Share, AppContext.BaseDirectory }
+                .Where (d => d.Length > 0)                      // No update share configured: exe folder only
+                .Select (d => Path.Combine (d, "stations.json"));
 
         /* First readable file wins; null when there is none (Add Room then makes a blank room) */
         public static StationMap? Load () {

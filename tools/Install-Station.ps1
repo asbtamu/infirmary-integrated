@@ -1,7 +1,7 @@
 <#
   One-time setup of a sim room PC, run there while signed in as the account that uses the room:
 
-    powershell -ExecutionPolicy Bypass -File "H:\Sim Techs\updates\ii\Install-Station.ps1" -Station SIM1
+    powershell -ExecutionPolicy Bypass -File "<share>\Install-Station.ps1" -Station SIM1
 
   1. Installs II:SIM from the share's current package into C:\Infirmary Integrated\II-SIM
      (writable by signed-in users, so later builds install themselves at startup -- Updater.cs).

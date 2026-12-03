@@ -1,7 +1,7 @@
 /* Updater.cs
  * Infirmary Integrated
  *
- * Institutional deployment: startup updates from a file share (OSCEtime's model, see its UPDATER.md).
+ * Institutional deployment: startup updates from a file share.
  *
  * Staff copy a published build (tools\Publish-Update.ps1) onto the share by hand. Each app calls
  * TryUpdate() first thing in Main, before any window exists -- so a room PC never restarts mid-
@@ -37,13 +37,27 @@ using System.Threading.Tasks;
 namespace II {
 
     public static class Updater {
-        public const string DefaultShare = @"H:\Sim Techs\updates\ii";
+        /* Where the share is belongs to the deployment, not the source: the first line of this file
+         * beside the exe, written into every package by tools\Publish-Update.ps1 -Share. */
+        public const string ShareFile = "update-share.txt";
 
         public static string WorkDir { get; } = Path.Combine (
             Environment.GetFolderPath (Environment.SpecialFolder.LocalApplicationData), "Infirmary Integrated", "updates");
 
-        /* II_UPDATE_SHARE overrides for testing against a local folder */
-        public static string Share => Environment.GetEnvironmentVariable ("II_UPDATE_SHARE") ?? DefaultShare;
+        /* II_UPDATE_SHARE overrides for testing against a local folder. Empty = none configured: no updates. */
+        public static string Share {
+            get {
+                string? env = Environment.GetEnvironmentVariable ("II_UPDATE_SHARE");
+                if (!String.IsNullOrWhiteSpace (env))
+                    return env.Trim ();
+
+                try {
+                    return System.IO.File.ReadLines (Path.Combine (AppContext.BaseDirectory, ShareFile)).FirstOrDefault ()?.Trim () ?? "";
+                } catch {
+                    return "";
+                }
+            }
+        }
 
         public record Package (string Version, string File, string Sha256);
 
@@ -58,6 +72,8 @@ namespace II {
                     return false;
 
                 string share = Share;
+                if (share.Length == 0)
+                    return false;
                 string current = System.Reflection.Assembly.GetEntryAssembly ()?.GetName ().Version?.ToString (3) ?? "0.0.0";
 
                 /* A disconnected mapped drive can stall for a long time; the room must still come up */
@@ -161,8 +177,8 @@ namespace II {
         }
 
         /* Paths are baked in with set "VAR=..." rather than passed as arguments: cmd mangles more than two
-         * quote characters on a /c line. Uses only move/rmdir/ping, no PowerShell (see OSCEtime's
-         * Defender notes). Does not delete itself; the next update overwrites it. */
+         * quote characters on a /c line. Uses only move/rmdir/ping, no PowerShell (antivirus flags a
+         * script that spawns one). Does not delete itself; the next update overwrites it. */
         public static string SwapScript (string install, string staging, string exeName, string [] args, string log) {
             string Esc (string s) => s.Replace ("%", "%%");
             string argLine = String.Concat (args.Select (a => $" \"{Esc (a)}\""));
