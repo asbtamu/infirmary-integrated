@@ -26,7 +26,7 @@ namespace Tests {
 
             try {
                 SessionLog log = new ("Room 1", "Chest <pain>", dir);
-                SessionLog.Vitals v = new (80, 120, 80, 98, 16, 38, 37.0);
+                SessionLog.Vitals v = new (80, 120, 80, 98, 16, 38, 37.0, "Sinus Rhythm");
 
                 log.Add ("session_start", "Baseline", "Loaded x.ii", v);
                 log.Add ("vitals", "Baseline", null, v);
@@ -37,8 +37,10 @@ namespace Tests {
                 Assert.AreEqual (5, lines.Length);                          // Header + 4 entries
                 Assert.AreEqual (SessionLog.Header, lines [0]);
 
-                /* Format 2: the last four fields never need quoting, so they split cleanly from the right */
+                /* Format 2: the last five fields never need quoting, so they split cleanly from the right */
                 string [] tail = lines [3].Split (',') [^4..];
+                Assert.AreEqual ("Sinus Rhythm", lines [3].Split (',') [^5]);            // Rhythm sits with the vitals
+                StringAssert.EndsWith (lines [0], ",temp_c,rhythm,utc_time,step_uuid,run_id,log_version");
                 StringAssert.Matches (tail [0], new System.Text.RegularExpressions.Regex (@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"));
                 CollectionAssert.AreEqual (new [] { "step-uuid-1", log.RunId, "2" }, tail [1..]);
                 Assert.IsTrue (lines.Skip (1).All (l => l.EndsWith ($",{log.RunId},2")));   // Same run ID on every row

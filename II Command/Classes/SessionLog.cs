@@ -23,7 +23,8 @@ namespace IICMD {
 
     public class SessionLog {
 
-        public record Vitals (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T);
+        /* Rhythm: the cardiac rhythm's name as II shows it ("Sinus Rhythm"), so a reader never has to guess it */
+        public record Vitals (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T, string? Rhythm = null);
 
         public record Entry (DateTime Wall, double Elapsed, string Event, string? Step, string? Detail, Vitals? Vitals, string? StepUuid = null);
 
@@ -41,10 +42,10 @@ namespace IICMD {
         private readonly object _Lock = new ();
         private bool _WriteFailed = false;
 
-        /* Format 2 appends four columns to format 1's twelve, so a positional format-1 reader still works.
+        /* Format 2 appends five columns to format 1's twelve, so a positional format-1 reader still works.
          * A consumer (the EHR's importer) pins this header exactly: change it only with a new Version. */
         public const int Version = 2;
-        public const string Header = "wall_time,elapsed_s,event,step,detail,hr,nsbp,ndbp,spo2,rr,etco2,temp_c,utc_time,step_uuid,run_id,log_version";
+        public const string Header = "wall_time,elapsed_s,event,step,detail,hr,nsbp,ndbp,spo2,rr,etco2,temp_c,rhythm,utc_time,step_uuid,run_id,log_version";
 
         /* One per loaded scenario: lets a consumer recognise the same run whatever the file is renamed to */
         public string RunId { get; } = Guid.NewGuid ().ToString ();
@@ -83,6 +84,7 @@ namespace IICMD {
                 v?.HR.ToString () ?? "", v?.NSBP.ToString () ?? "", v?.NDBP.ToString () ?? "",
                 v?.SPO2.ToString () ?? "", v?.RR.ToString () ?? "", v?.ETCO2.ToString () ?? "",
                 v?.T.ToString ("0.0", CultureInfo.InvariantCulture) ?? "",
+                v?.Rhythm ?? "",
                 e.Wall.ToUniversalTime ().ToString ("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 e.StepUuid ?? "", RunId, Version.ToString (CultureInfo.InvariantCulture),
             };

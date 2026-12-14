@@ -410,11 +410,15 @@ namespace IICMD {
 
         private SessionLog.Vitals? CurrentVitals () {
             Physiology? p = Physiology;
-            return p is null ? null : new (p.HR, p.NSBP, p.NDBP, p.SPO2, p.RR, p.ETCO2, p.T);
+            return p is null ? null : new (p.HR, p.NSBP, p.NDBP, p.SPO2, p.RR, p.ETCO2, p.T, RhythmName (p.Cardiac_Rhythm.Value));
         }
 
         private void LogEvent (string evt, string? detail = null, SessionLog.Vitals? vitals = null)
             => Log?.Add (evt, StepName (Scenario?.Current), detail, vitals, Scenario?.Current?.UUID);
+
+        /* One spelling everywhere: the log's rhythm column and the override detail must agree */
+        private static string RhythmName (Cardiac_Rhythms.Values rhythm)
+            => Utility.UnderscoreToSpace (rhythm.ToString ());
 
         private static string StepName (Scenario.Step? step)
             => step is null ? "" : !String.IsNullOrEmpty (step.Name) ? step.Name : "(unnamed step)";
@@ -447,7 +451,7 @@ namespace IICMD {
                     changes.Add ($"{name} {before:0.#}→{after:0.#}");
             }
             if (p.Cardiac_Rhythm.Value != rhythm)
-                changes.Add ($"Rhythm {Utility.UnderscoreToSpace (p.Cardiac_Rhythm.Value.ToString ())}→{Utility.UnderscoreToSpace (rhythm.ToString ())}");
+                changes.Add ($"Rhythm {RhythmName (p.Cardiac_Rhythm.Value)}→{RhythmName (rhythm)}");
             Diff ("HR", was.HR, hr); Diff ("SBP", was.NSBP, nsbp); Diff ("DBP", was.NDBP, ndbp);
             Diff ("SpO2", was.SPO2, spo2); Diff ("RR", was.RR, rr); Diff ("EtCO2", was.ETCO2, etco2); Diff ("T", was.T, t);
 
@@ -480,7 +484,7 @@ namespace IICMD {
 
             if (changes.Count > 0)
                 LogEvent ("vitals_override", String.Join ("; ", changes),
-                    new SessionLog.Vitals (hr, nsbp, ndbp, spo2, rr, etco2, t));
+                    new SessionLog.Vitals (hr, nsbp, ndbp, spo2, rr, etco2, t, RhythmName (rhythm)));
 
             _ = PostCurrentStep ();                 // Push immediately rather than waiting for the 5 s re-post
         }
