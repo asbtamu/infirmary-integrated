@@ -466,7 +466,7 @@ namespace IICMD {
                 string? svg = StripRecorder.ToSvg (_Strip.Snapshot (), _Strip.Strip,
                     $"Simulated ECG lead II, {_Strip.Strip.DisplayLength:0} seconds, heart rate {Physiology.HR}");
 
-                return svg is null ? null : Log.WriteStrip (svg, _Strip.LeadName, StepName (Scenario?.Current), Scenario?.Current?.UUID);
+                return svg is null ? null : Log.WriteStrip (svg, _Strip.LeadName, StepName (Scenario?.Current), Scenario?.Current?.UUID, CurrentVitals ());
             } catch (Exception ex) {
                 CrashLog.Write ("CaptureStrip", ex, Log?.FilePath);
                 return null;

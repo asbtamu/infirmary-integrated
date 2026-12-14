@@ -38,10 +38,10 @@ namespace Tests {
                 Assert.AreEqual ("indefinite", doc.Root.Descendants (ns + "animate").Single ().Attribute ("repeatCount")!.Value);
 
                 SessionLog log = new ("Room 1", "Test", dir);
-                string path = log.WriteStrip (svg, "ECG_II", "Baseline", "step-uuid-1");
+                string path = log.WriteStrip (svg, "ECG_II", "Baseline", "step-uuid-1", new SessionLog.Vitals (107, 88, 54, 89, 28, 30, 37.0));
                 Assert.AreEqual (svg, File.ReadAllText (path));
                 Assert.AreEqual (Path.GetDirectoryName (log.FilePath), Path.GetDirectoryName (path));
-                StringAssert.Contains (File.ReadAllLines (log.FilePath) [1], $",strip,Baseline,{Path.GetFileName (path)},");
+                StringAssert.Contains (File.ReadAllLines (log.FilePath) [1], $",strip,Baseline,{Path.GetFileName (path)},107,88,54,89,28,30,37.0,");
             } finally {
                 if (Directory.Exists (dir))
                     Directory.Delete (dir, true);

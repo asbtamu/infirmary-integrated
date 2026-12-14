@@ -117,13 +117,13 @@ namespace IICMD {
 
         /* A captured rhythm strip, saved beside the CSV and recorded as a "strip" row whose detail is
          * the file's name, so the log and its strips travel together. Returns the file's path. */
-        public string WriteStrip (string svg, string lead, string? step = null, string? stepUuid = null) {
+        public string WriteStrip (string svg, string lead, string? step = null, string? stepUuid = null, Vitals? vitals = null) {
             string name = $"{Path.GetFileNameWithoutExtension (FilePath)}_strip_{(int)_Clock.Elapsed.TotalSeconds:0000}_{lead}.svg";
             string path = Path.Combine (Path.GetDirectoryName (FilePath)!, name);
 
             Directory.CreateDirectory (Path.GetDirectoryName (path)!);
             File.WriteAllText (path, svg);
-            Add ("strip", step, name, null, stepUuid);
+            Add ("strip", step, name, vitals, stepUuid);       // Vitals: what the numbers read when the strip was taken
 
             return path;
         }
