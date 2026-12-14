@@ -435,6 +435,15 @@ namespace IICMD {
             }
         }
 
+        private void OnClick_Strip (object? s, RoutedEventArgs e) {
+            string? path = Session?.CaptureStrip ();
+
+            if (path is null)
+                Owner?.ShowStatus ($"{Session?.RoomName}: no strip captured (load a scenario and wait a few seconds)", true);
+            else
+                Owner?.ShowStatus ($"Strip saved: {path}");
+        }
+
         private void OnClick_Vitals (object? s, RoutedEventArgs e) {
             if (Session is null || Owner is null)
                 return;

@@ -29,6 +29,7 @@
     <!-- Plain C# (no UI), so II Command's session log is tested directly -->
     <Compile Include="..\II Command\Classes\SessionLog.cs" Link="Linked\SessionLog.cs" />
     <Compile Include="..\II Command\Classes\StationMap.cs" Link="Linked\StationMap.cs" />
+    <Compile Include="..\II Command\Classes\StripRecorder.cs" Link="Linked\StripRecorder.cs" />
   </ItemGroup>
 
   <Import Project="..\II Library\II Library.projitems" Label="Shared" />

@@ -15,6 +15,7 @@ using System.Text;
 using System.Threading.Tasks;
 
 using II;
+using II.Rhythm;
 using II.Server;
 
 namespace IICMD {
@@ -53,6 +54,13 @@ namespace IICMD {
         /* Record of the current scenario run (see SessionLog); null while no scenario is loaded */
         public SessionLog? Log { get; private set; }
 
+        /* The room's ECG as its monitor shows it, for CaptureStrip (see StripRecorder) */
+        private readonly StripRecorder _Strip;
+
+        /* TickCount64 at which a strip is captured by itself: one strip length after a step change or
+         * vitals override, so the strip shows the new rhythm rather than the change-over */
+        private long? _StripDueTick;
+
         /* Set by instructor step actions so OnStepChanged can tell them from a step timer firing */
         private string? _NextStepCause;
 
@@ -61,6 +69,7 @@ namespace IICMD {
 
             Server = new Server (Timer_Simulation);
             Mirror = new Mirror (Timer_Simulation);
+            _Strip = new StripRecorder (Lead.Values.ECG_II, Timer_Simulation);
 
             _TimerMain.Elapsed += Timer_Simulation.Process;
             _ = Timer_Simulation.Set (10);
@@ -151,10 +160,13 @@ namespace IICMD {
         private void UnloadScenario () {
             LogEvent ("session_end", null, CurrentVitals ());
             Log = null;
+            _StripDueTick = null;
 
             if (Scenario is not null) {
-                if (Scenario.Physiology is not null)
+                if (Scenario.Physiology is not null) {
                     Timer_Simulation.Tick -= Scenario.Physiology.ProcessTimers;
+                    Scenario.Physiology.PhysiologyEvent -= _Strip.OnPhysiologyEvent;
+                }
 
                 Timer_Simulation.Tick -= Scenario.ProcessTimer;
                 Scenario.Dispose ();
@@ -163,14 +175,23 @@ namespace IICMD {
         }
 
         private void HookPhysiology () {
-            if (Scenario?.Physiology is not null)
-                Timer_Simulation.Tick += Scenario.Physiology.ProcessTimers;
+            if (Scenario?.Physiology is null)
+                return;
+
+            Timer_Simulation.Tick += Scenario.Physiology.ProcessTimers;
+
+            Scenario.Physiology.PhysiologyEvent -= _Strip.OnPhysiologyEvent;     // Never twice
+            Scenario.Physiology.PhysiologyEvent += _Strip.OnPhysiologyEvent;
+            _Strip.Restart (Scenario.Physiology);
+            ScheduleStrip ();
         }
 
         private void OnStepChangeRequest (object? sender, EventArgs e) {
             /* Unlink the outgoing Step's Physiology from the simulation timer prior to Step change */
-            if (Scenario?.Physiology is not null)
+            if (Scenario?.Physiology is not null) {
                 Timer_Simulation.Tick -= Scenario.Physiology.ProcessTimers;
+                Scenario.Physiology.PhysiologyEvent -= _Strip.OnPhysiologyEvent;
+            }
         }
 
         private void OnStepChanged (object? sender, EventArgs e) {
@@ -423,6 +444,35 @@ namespace IICMD {
         private static string StepName (Scenario.Step? step)
             => step is null ? "" : !String.IsNullOrEmpty (step.Name) ? step.Name : "(unnamed step)";
 
+        private void ScheduleStrip ()
+            => _StripDueTick = Environment.TickCount64 + (long)((_Strip.Strip.DisplayLength + 1) * 1000);
+
+        /* Called every second by the dashboard: takes the strip a step change or override scheduled */
+        public void ProcessStripCapture () {
+            if (_StripDueTick is long due && Environment.TickCount64 >= due) {
+                _StripDueTick = null;
+                CaptureStrip ();
+            }
+        }
+
+        /* Saves the last few seconds of the room's ECG as an animated strip beside the session log and
+         * records it there. Returns the file's path; null with no scenario running or nothing traced yet.
+         * Never throws: it also runs unattended from the dashboard timer. */
+        public string? CaptureStrip () {
+            try {
+                if (Log is null || Physiology is null)
+                    return null;
+
+                string? svg = StripRecorder.ToSvg (_Strip.Snapshot (), _Strip.Strip,
+                    $"Simulated ECG lead II, {_Strip.Strip.DisplayLength:0} seconds, heart rate {Physiology.HR}");
+
+                return svg is null ? null : Log.WriteStrip (svg, _Strip.LeadName, StepName (Scenario?.Current), Scenario?.Current?.UUID);
+            } catch (Exception ex) {
+                CrashLog.Write ("CaptureStrip", ex, Log?.FilePath);
+                return null;
+            }
+        }
+
         /* Debrief for the current run; null when no scenario is loaded */
         public string? WriteDebrief ()
             => Log?.WriteReport (Scenario?.Steps.Select (StepName) ?? Enumerable.Empty<string> ());
@@ -485,6 +535,9 @@ namespace IICMD {
             if (changes.Count > 0)
                 LogEvent ("vitals_override", String.Join ("; ", changes),
                     new SessionLog.Vitals (hr, nsbp, ndbp, spo2, rr, etco2, t, RhythmName (rhythm)));
+
+            if (changes.Count > 0)
+                ScheduleStrip ();
 
             _ = PostCurrentStep ();                 // Push immediately rather than waiting for the 5 s re-post
         }

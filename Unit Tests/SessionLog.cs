@@ -21,6 +21,34 @@ namespace Tests {
         }
 
         [TestMethod]
+        public void Strip_IsAnimatedSvgBesideTheLog () {
+            string dir = Path.Combine (Path.GetTempPath (), "ii-strip-" + Guid.NewGuid ().ToString ("N"));
+
+            try {
+                II.Rhythm.Strip strip = new (II.Lead.Values.ECG_II, null);
+                var points = Enumerable.Range (0, 61).Select (i => new II.Drawing.PointD (i / 10d, System.Math.Sin (i))).ToList ();
+
+                Assert.IsNull (StripRecorder.ToSvg (points.Take (1).ToList (), strip, "x"));        // Nothing traced yet
+
+                string svg = StripRecorder.ToSvg (points, strip, "ECG <II> & more")!;
+                System.Xml.Linq.XDocument doc = System.Xml.Linq.XDocument.Parse (svg);         // Well-formed, title escaped
+                System.Xml.Linq.XNamespace ns = "http://www.w3.org/2000/svg";
+                Assert.AreEqual ("ECG <II> & more", doc.Root!.Element (ns + "title")!.Value);
+                Assert.AreEqual (61, doc.Root.Element (ns + "path")!.Attribute ("d")!.Value.Count (c => c is 'M' or 'L'));
+                Assert.AreEqual ("indefinite", doc.Root.Descendants (ns + "animate").Single ().Attribute ("repeatCount")!.Value);
+
+                SessionLog log = new ("Room 1", "Test", dir);
+                string path = log.WriteStrip (svg, "ECG_II", "Baseline", "step-uuid-1");
+                Assert.AreEqual (svg, File.ReadAllText (path));
+                Assert.AreEqual (Path.GetDirectoryName (log.FilePath), Path.GetDirectoryName (path));
+                StringAssert.Contains (File.ReadAllLines (log.FilePath) [1], $",strip,Baseline,{Path.GetFileName (path)},");
+            } finally {
+                if (Directory.Exists (dir))
+                    Directory.Delete (dir, true);
+            }
+        }
+
+        [TestMethod]
         public void LogWritesCsvAndReport () {
             string dir = Path.Combine (Path.GetTempPath (), "ii-sessionlog-" + Guid.NewGuid ().ToString ("N"));
 

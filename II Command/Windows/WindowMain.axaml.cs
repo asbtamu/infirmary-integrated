@@ -60,8 +60,10 @@ namespace IICMD {
 
             _UITimer.Interval = TimeSpan.FromSeconds (1);
             _UITimer.Tick += (s, e) => {
-                foreach (RoomCard card in _Cards)
+                foreach (RoomCard card in _Cards) {
                     card.RefreshVitals ();
+                    card.Session?.ProcessStripCapture ();
+                }
 
                 /* Re-post every broadcasting session periodically, rather than only on step
                  * changes. Two reasons:

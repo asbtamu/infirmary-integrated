@@ -182,6 +182,11 @@
 								Content="Debrief"
 								ToolTip.Tip="Open a debrief report of this room's current scenario run (path taken, vitals, events)"
 								Click="OnClick_Debrief" />
+            <Button
+								Name="btnStrip"
+								Content="Strip"
+								ToolTip.Tip="Save the last few seconds of this room's ECG as an animated strip, beside the session log"
+								Click="OnClick_Strip" />
           </StackPanel>
         </Grid>
 
