@@ -38,10 +38,25 @@ namespace Tests {
                 Assert.AreEqual ("indefinite", doc.Root.Descendants (ns + "animate").Single ().Attribute ("repeatCount")!.Value);
 
                 SessionLog log = new ("Room 1", "Test", dir);
-                string path = log.WriteStrip (svg, "ECG_II", "Baseline", "step-uuid-1", new SessionLog.Vitals (107, 88, 54, 89, 28, 30, 37.0));
+
+                /* Samples: evenly spaced, the same trace; a half-filled strip gives none rather than a false flat line */
+                double [] samples = StripRecorder.Resample (points, 6)!;
+                Assert.AreEqual (750, samples.Length);
+                Assert.AreEqual (System.Math.Round (System.Math.Sin (10), 3), samples [125]);                  // t = 1.0 s is point 10
+                Assert.AreEqual (System.Math.Round ((System.Math.Sin (10) + System.Math.Sin (11)) / 2, 3), samples [131], 0.02);   // Between points
+                Assert.IsNull (StripRecorder.Resample (points.Skip (30).ToList (), 6));
+
+                string json = StripRecorder.ToJson (samples, strip, "Sinus Rhythm", 107);
+                using System.Text.Json.JsonDocument parsed = System.Text.Json.JsonDocument.Parse (json);
+                Assert.AreEqual (750, parsed.RootElement.GetProperty ("samples").GetArrayLength ());
+                Assert.AreEqual (125, parsed.RootElement.GetProperty ("hz").GetInt32 ());
+                Assert.AreEqual ("ECG_II", parsed.RootElement.GetProperty ("lead").GetString ());
+
+                string path = log.WriteStrip (svg, json, "ECG_II", "Baseline", "step-uuid-1", new SessionLog.Vitals (107, 88, 54, 89, 28, 30, 37.0, "Sinus Rhythm"));
+                Assert.AreEqual (json, File.ReadAllText (Path.ChangeExtension (path, ".json")));
                 Assert.AreEqual (svg, File.ReadAllText (path));
                 Assert.AreEqual (Path.GetDirectoryName (log.FilePath), Path.GetDirectoryName (path));
-                StringAssert.Contains (File.ReadAllLines (log.FilePath) [1], $",strip,Baseline,{Path.GetFileName (path)},107,88,54,89,28,30,37.0,");
+                StringAssert.Contains (File.ReadAllLines (log.FilePath) [1], $",strip,Baseline,{Path.GetFileName (path)},107,88,54,89,28,30,37.0,Sinus Rhythm,");
             } finally {
                 if (Directory.Exists (dir))
                     Directory.Delete (dir, true);

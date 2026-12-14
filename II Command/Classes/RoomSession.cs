@@ -456,17 +456,24 @@ namespace IICMD {
         }
 
         /* Saves the last few seconds of the room's ECG as an animated strip beside the session log and
-         * records it there. Returns the file's path; null with no scenario running or nothing traced yet.
+         * records it there. Returns the file's path; null with no scenario running or less than a full strip traced.
          * Never throws: it also runs unattended from the dashboard timer. */
         public string? CaptureStrip () {
             try {
                 if (Log is null || Physiology is null)
                     return null;
 
-                string? svg = StripRecorder.ToSvg (_Strip.Snapshot (), _Strip.Strip,
-                    $"Simulated ECG lead II, {_Strip.Strip.DisplayLength:0} seconds, heart rate {Physiology.HR}");
+                List<II.Drawing.PointD> points = _Strip.Snapshot ();
+                double []? samples = StripRecorder.Resample (points, _Strip.Strip.DisplayLength);
+                string rhythm = RhythmName (Physiology.Cardiac_Rhythm.Value);
+                string? svg = StripRecorder.ToSvg (points, _Strip.Strip,
+                    $"Simulated ECG lead II, {rhythm}, {_Strip.Strip.DisplayLength:0} seconds, heart rate {Physiology.HR}");
 
-                return svg is null ? null : Log.WriteStrip (svg, _Strip.LeadName, StepName (Scenario?.Current), Scenario?.Current?.UUID, CurrentVitals ());
+                if (samples is null || svg is null)             // Not a full strip yet
+                    return null;
+
+                return Log.WriteStrip (svg, StripRecorder.ToJson (samples, _Strip.Strip, rhythm, Physiology.HR),
+                    _Strip.LeadName, StepName (Scenario?.Current), Scenario?.Current?.UUID, CurrentVitals ());
             } catch (Exception ex) {
                 CrashLog.Write ("CaptureStrip", ex, Log?.FilePath);
                 return null;

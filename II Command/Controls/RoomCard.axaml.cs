@@ -439,7 +439,7 @@ namespace IICMD {
             string? path = Session?.CaptureStrip ();
 
             if (path is null)
-                Owner?.ShowStatus ($"{Session?.RoomName}: no strip captured (load a scenario and wait a few seconds)", true);
+                Owner?.ShowStatus ($"{Session?.RoomName}: no strip captured (needs a scenario and six seconds of trace)", true);
             else
                 Owner?.ShowStatus ($"Strip saved: {path}");
         }

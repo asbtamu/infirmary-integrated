@@ -15,6 +15,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 using II;
 using II.Drawing;
@@ -76,6 +77,42 @@ namespace IICMD {
                     .ToList () ?? new ();
             }
         }
+
+        public const int SampleRate = 125;
+        public const double CoverageSlack = 0.5;
+
+        /* The trace as evenly spaced samples, oldest first, for a consumer that draws it itself (SimEHR's
+         * monitor takes {hz, seconds, samples}). Null unless the points span the whole window: a half-filled
+         * strip padded with zeros would read as asystole, so a capture waits for a full one instead. */
+        public static double []? Resample (IReadOnlyList<PointD> points, double seconds, int hz = SampleRate) {
+            if (points.Count < 2 || points [0].X > CoverageSlack || points [^1].X < seconds - CoverageSlack)
+                return null;
+
+            double [] samples = new double [(int)System.Math.Round (seconds * hz)];
+
+            for (int i = 0, j = 0; i < samples.Length; i++) {
+                double t = i / (double)hz;
+
+                while (j < points.Count - 2 && points [j + 1].X < t)
+                    j++;
+
+                PointD a = points [j], b = points [j + 1];
+                double span = b.X - a.X;
+                double v = span <= 0 ? a.Y : a.Y + ((b.Y - a.Y) * System.Math.Clamp ((t - a.X) / span, 0, 1));
+
+                samples [i] = System.Math.Round (v, 3);
+            }
+
+            return samples;
+        }
+
+        /* The data twin of the SVG. Amplitude is II's own drawing scale (about -1 to 1, up is positive), not millivolts. */
+        public static string ToJson (double [] samples, Strip strip, string? rhythm, int? hr)
+            => JsonSerializer.Serialize (new {
+                format = "ii-strip/1", source = "infirmary-integrated", synthetic = true,
+                lead = strip.Lead?.Value.ToString (), rhythm, hr,
+                seconds = strip.DisplayLength, hz = SampleRate, samples,
+            });
 
         public const int Width = 600, Height = 160, SweepWidth = 24;
 
