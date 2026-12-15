@@ -439,7 +439,7 @@ namespace IICMD {
 
         /* One spelling everywhere: the log's rhythm column and the override detail must agree */
         private static string RhythmName (Cardiac_Rhythms.Values rhythm)
-            => Utility.UnderscoreToSpace (rhythm.ToString ());
+            => SessionLog.RhythmName (rhythm);
 
         private static string StepName (Scenario.Step? step)
             => step is null ? "" : !String.IsNullOrEmpty (step.Name) ? step.Name : "(unnamed step)";
@@ -472,7 +472,9 @@ namespace IICMD {
                 if (samples is null || svg is null)             // Not a full strip yet
                     return null;
 
-                return Log.WriteStrip (svg, StripRecorder.ToJson (samples, _Strip.Strip, rhythm, Physiology.HR),
+                int hr = Physiology.HR;
+                return Log.WriteStrip (svg,
+                    (id, utc, elapsed) => StripRecorder.ToJson (samples, _Strip.Strip, rhythm, hr, id, Log.RunId, utc, elapsed),
                     _Strip.LeadName, StepName (Scenario?.Current), Scenario?.Current?.UUID, CurrentVitals ());
             } catch (Exception ex) {
                 CrashLog.Write ("CaptureStrip", ex, Log?.FilePath);

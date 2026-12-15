@@ -106,10 +106,15 @@ namespace IICMD {
             return samples;
         }
 
-        /* The data twin of the SVG. Amplitude is II's own drawing scale (about -1 to 1, up is positive), not millivolts. */
-        public static string ToJson (double [] samples, Strip strip, string? rhythm, int? hr)
+        /* The data twin of the SVG. Amplitude is II's own drawing scale (about -1 to 1, up is positive), not millivolts.
+         * captured_utc and elapsed_s are the strip's last sample and equal its log row's utc_time and elapsed_s. */
+        public static string ToJson (double [] samples, Strip strip, string? rhythm, int? hr,
+            int captureId, string runId, DateTime capturedUtc, double elapsed)
             => JsonSerializer.Serialize (new {
-                format = "ii-strip/1", source = "infirmary-integrated", synthetic = true,
+                format = "ii-strip/2", source = "infirmary-integrated", synthetic = true,
+                capture_id = captureId, run_id = runId,
+                captured_utc = capturedUtc.ToString ("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+                elapsed_s = elapsed,
                 lead = strip.Lead?.Value.ToString (), rhythm, hr,
                 seconds = strip.DisplayLength, hz = SampleRate, samples,
             });

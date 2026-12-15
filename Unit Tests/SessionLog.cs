@@ -46,17 +46,35 @@ namespace Tests {
                 Assert.AreEqual (System.Math.Round ((System.Math.Sin (10) + System.Math.Sin (11)) / 2, 3), samples [131], 0.02);   // Between points
                 Assert.IsNull (StripRecorder.Resample (points.Skip (30).ToList (), 6));
 
-                string json = StripRecorder.ToJson (samples, strip, "Sinus Rhythm", 107);
-                using System.Text.Json.JsonDocument parsed = System.Text.Json.JsonDocument.Parse (json);
-                Assert.AreEqual (750, parsed.RootElement.GetProperty ("samples").GetArrayLength ());
-                Assert.AreEqual (125, parsed.RootElement.GetProperty ("hz").GetInt32 ());
-                Assert.AreEqual ("ECG_II", parsed.RootElement.GetProperty ("lead").GetString ());
+                SessionLog.Vitals v = new (107, 88, 54, 89, 28, 30, 37.0, "Sinus Rhythm");
+                string Json (int id, System.DateTime utc, double elapsed)
+                    => StripRecorder.ToJson (samples, strip, "Sinus Rhythm", 107, id, log.RunId, utc, elapsed);
 
-                string path = log.WriteStrip (svg, json, "ECG_II", "Baseline", "step-uuid-1", new SessionLog.Vitals (107, 88, 54, 89, 28, 30, 37.0, "Sinus Rhythm"));
-                Assert.AreEqual (json, File.ReadAllText (Path.ChangeExtension (path, ".json")));
+                string path = log.WriteStrip (svg, Json, "ECG_II", "Baseline", "step-uuid-1", v);
+                string path2 = log.WriteStrip (svg, Json, "ECG_II", "Baseline", "step-uuid-1", v);    // Same second
+                Assert.AreNotEqual (path, path2);
+                Assert.IsTrue (File.Exists (path) && File.Exists (path2));
                 Assert.AreEqual (svg, File.ReadAllText (path));
                 Assert.AreEqual (Path.GetDirectoryName (log.FilePath), Path.GetDirectoryName (path));
-                StringAssert.Contains (File.ReadAllLines (log.FilePath) [1], $",strip,Baseline,{Path.GetFileName (path)},107,88,54,89,28,30,37.0,Sinus Rhythm,");
+
+                string [] rows = File.ReadAllLines (log.FilePath);
+                StringAssert.Contains (rows [1], $",strip,Baseline,{Path.GetFileName (path)},107,88,54,89,28,30,37.0,Sinus Rhythm,");
+                StringAssert.Contains (rows [2], $",strip,Baseline,{Path.GetFileName (path2)},");
+
+                /* The JSON names its capture and run, and carries the same time as its log row */
+                using System.Text.Json.JsonDocument parsed = System.Text.Json.JsonDocument.Parse (File.ReadAllText (Path.ChangeExtension (path2, ".json")));
+                System.Text.Json.JsonElement j = parsed.RootElement;
+                Assert.AreEqual ("ii-strip/2", j.GetProperty ("format").GetString ());
+                Assert.AreEqual (2, j.GetProperty ("capture_id").GetInt32 ());
+                StringAssert.Contains (Path.GetFileName (path2), "_strip_002_");
+                Assert.AreEqual (log.RunId, j.GetProperty ("run_id").GetString ());
+                StringAssert.Contains (rows [2], "," + j.GetProperty ("captured_utc").GetString () + ",");
+                Assert.AreEqual (rows [2].Split (',') [1], j.GetProperty ("elapsed_s").GetDouble ().ToString ("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                Assert.AreEqual (750, j.GetProperty ("samples").GetArrayLength ());
+                Assert.AreEqual (125, j.GetProperty ("hz").GetInt32 ());
+                Assert.AreEqual ("ECG_II", j.GetProperty ("lead").GetString ());
+
+                Assert.AreEqual ("AV Block 1st Degree", SessionLog.RhythmName (II.Cardiac_Rhythms.Values.AV_Block__1st_Degree));
             } finally {
                 if (Directory.Exists (dir))
                     Directory.Delete (dir, true);

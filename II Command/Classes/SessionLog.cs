@@ -41,6 +41,7 @@ namespace IICMD {
         private readonly Stopwatch _Clock = Stopwatch.StartNew ();
         private readonly object _Lock = new ();
         private bool _WriteFailed = false;
+        private int _Strips = 0;
 
         /* Format 2 appends five columns to format 1's twelve, so a positional format-1 reader still works.
          * A consumer (the EHR's importer) pins this header exactly: change it only with a new Version. */
@@ -66,9 +67,10 @@ namespace IICMD {
             Append (Header);
         }
 
-        public void Add (string evt, string? step = null, string? detail = null, Vitals? vitals = null, string? stepUuid = null) {
-            Entry e = new (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals, stepUuid);
+        public void Add (string evt, string? step = null, string? detail = null, Vitals? vitals = null, string? stepUuid = null)
+            => Add (new Entry (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals, stepUuid));
 
+        private void Add (Entry e) {
             lock (_Lock)
                 Entries.Add (e);
 
@@ -117,18 +119,29 @@ namespace IICMD {
 
         /* A captured rhythm strip, saved beside the CSV as a picture (.svg) and as the same trace in
          * numbers (.json, same name), and recorded as a "strip" row whose detail is the .svg's name, so
-         * the log and its strips travel together. Returns the .svg's path. */
-        public string WriteStrip (string svg, string json, string lead, string? step = null, string? stepUuid = null, Vitals? vitals = null) {
-            string name = $"{Path.GetFileNameWithoutExtension (FilePath)}_strip_{(int)_Clock.Elapsed.TotalSeconds:0000}_{lead}.svg";
+         * the log and its strips travel together. Each capture has a number, counted per run, that is
+         * in both file names and in the JSON: two captures in one second can't overwrite each other.
+         * json is given that number and the row's own time (UTC) and elapsed seconds, so the three agree.
+         * Returns the .svg's path. */
+        public string WriteStrip (string svg, Func<int, DateTime, double, string> json, string lead, string? step = null, string? stepUuid = null, Vitals? vitals = null) {
+            int id = System.Threading.Interlocked.Increment (ref _Strips);
+            DateTime now = DateTime.Now;
+            double elapsed = Math.Round (_Clock.Elapsed.TotalSeconds, 1);
+
+            string name = $"{Path.GetFileNameWithoutExtension (FilePath)}_strip_{id:000}_{lead}.svg";
             string path = Path.Combine (Path.GetDirectoryName (FilePath)!, name);
 
             Directory.CreateDirectory (Path.GetDirectoryName (path)!);
             File.WriteAllText (path, svg);
-            File.WriteAllText (Path.ChangeExtension (path, ".json"), json);
-            Add ("strip", step, name, vitals, stepUuid);       // Vitals: what the numbers read when the strip was taken
+            File.WriteAllText (Path.ChangeExtension (path, ".json"), json (id, now.ToUniversalTime (), elapsed));
+            Add (new Entry (now, elapsed, "strip", step, name, vitals, stepUuid));     // Vitals: what the numbers read when the strip was taken
 
             return path;
         }
+
+        /* II's names use "__" in places (AV_Block__1st_Degree); readers get single spaces */
+        public static string RhythmName (II.Cardiac_Rhythms.Values rhythm)
+            => II.Utility.UnderscoreToSpace (rhythm.ToString ()).Replace ("  ", " ");
 
         public static string SanitizeFilename (string name) {
             foreach (char c in Path.GetInvalidFileNameChars ())
