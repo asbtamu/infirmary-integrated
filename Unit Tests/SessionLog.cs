@@ -98,13 +98,15 @@ namespace Tests {
                 Assert.AreEqual (5, lines.Length);                          // Header + 4 entries
                 Assert.AreEqual (SessionLog.Header, lines [0]);
 
-                /* Format 2: the last five fields never need quoting, so they split cleanly from the right */
-                string [] tail = lines [3].Split (',') [^4..];
-                Assert.AreEqual ("Sinus Rhythm", lines [3].Split (',') [^5]);            // Rhythm sits with the vitals
-                StringAssert.EndsWith (lines [0], ",temp_c,rhythm,utc_time,step_uuid,run_id,log_version");
+                /* Format 2: the last six fields never need quoting, so they split cleanly from the right */
+                string [] tail = lines [3].Split (',') [^5..];
+                Assert.AreEqual ("Sinus Rhythm", lines [3].Split (',') [^6]);            // Rhythm sits with the vitals
+                Assert.AreEqual ("AV Block 1st Degree", SessionLog.RhythmName (II.Cardiac_Rhythms.Values.AV_Block__1st_Degree));
+                StringAssert.EndsWith (lines [0], ",temp_c,rhythm,utc_time,step_uuid,run_id,log_version,seq");
                 StringAssert.Matches (tail [0], new System.Text.RegularExpressions.Regex (@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"));
-                CollectionAssert.AreEqual (new [] { "step-uuid-1", log.RunId, "2" }, tail [1..]);
-                Assert.IsTrue (lines.Skip (1).All (l => l.EndsWith ($",{log.RunId},2")));   // Same run ID on every row
+                CollectionAssert.AreEqual (new [] { "step-uuid-1", log.RunId, "2", "3" }, tail [1..]);
+                CollectionAssert.AreEqual (new [] { "1", "2", "3", "4" }, lines [1..].Select (l => l.Split (',') [^1]).ToArray ());   // seq: from 1, no gaps
+                Assert.IsTrue (lines.Skip (1).All (l => l.Split (',') [^3] == log.RunId));          // Same run ID on every row
                 StringAssert.Contains (lines [3], "\"instructor: branch \"\"Gave wrong drug\"\"\"");
 
                 string html = File.ReadAllText (log.WriteReport (new [] { "Baseline", "VF arrest", "ROSC" }));

@@ -26,7 +26,7 @@ namespace IICMD {
         /* Rhythm: the cardiac rhythm's name as II shows it ("Sinus Rhythm"), so a reader never has to guess it */
         public record Vitals (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T, string? Rhythm = null);
 
-        public record Entry (DateTime Wall, double Elapsed, string Event, string? Step, string? Detail, Vitals? Vitals, string? StepUuid = null);
+        public record Entry (DateTime Wall, double Elapsed, string Event, string? Step, string? Detail, Vitals? Vitals, string? StepUuid = null, int Seq = 0);
 
         public static string DefaultFolder { get; } = Path.Combine (
             Environment.GetFolderPath (Environment.SpecialFolder.MyDocuments),
@@ -42,11 +42,13 @@ namespace IICMD {
         private readonly object _Lock = new ();
         private bool _WriteFailed = false;
         private int _Strips = 0;
+        private int _Seq = 0;
 
-        /* Format 2 appends five columns to format 1's twelve, so a positional format-1 reader still works.
+        /* Format 2 appends six columns to format 1's twelve, so a positional format-1 reader still works.
+         * seq counts this run's rows from 1 with no gaps: run_id + seq names exactly one row.
          * A consumer (the EHR's importer) pins this header exactly: change it only with a new Version. */
         public const int Version = 2;
-        public const string Header = "wall_time,elapsed_s,event,step,detail,hr,nsbp,ndbp,spo2,rr,etco2,temp_c,rhythm,utc_time,step_uuid,run_id,log_version";
+        public const string Header = "wall_time,elapsed_s,event,step,detail,hr,nsbp,ndbp,spo2,rr,etco2,temp_c,rhythm,utc_time,step_uuid,run_id,log_version,seq";
 
         /* One per loaded scenario: lets a consumer recognise the same run whatever the file is renamed to */
         public string RunId { get; } = Guid.NewGuid ().ToString ();
@@ -71,10 +73,12 @@ namespace IICMD {
             => Add (new Entry (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals, stepUuid));
 
         private void Add (Entry e) {
-            lock (_Lock)
+            /* Numbered and written under one lock, so seq order is file order */
+            lock (_Lock) {
+                e = e with { Seq = ++_Seq };
                 Entries.Add (e);
-
-            Append (ToCsv (e));
+                Append (ToCsv (e));
+            }
         }
 
         public string ToCsv (Entry e) {
@@ -89,6 +93,7 @@ namespace IICMD {
                 v?.Rhythm ?? "",
                 e.Wall.ToUniversalTime ().ToString ("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 e.StepUuid ?? "", RunId, Version.ToString (CultureInfo.InvariantCulture),
+                e.Seq.ToString (CultureInfo.InvariantCulture),
             };
             return String.Join (",", fields.Select (CsvField));
         }
