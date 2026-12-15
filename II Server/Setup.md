@@ -46,6 +46,9 @@ memory only, and II Command re-posts every 5 s.
 
 ## Capacity and limits
 
+Run by hand, the relay listens on this computer only (`127.0.0.1`). The installer starts it with
+`--bind 0.0.0.0` so the rooms can reach it, and its firewall rule limits who can.
+
 Twelve rooms is about 2.4 reads a second of a few kilobytes each, so the relay idles. It holds
 at most 500 rooms. The client sends the whole encrypted step **in the URL**. Python's
 `http.server` caps a request line at 64 KB. A full step is about 2.4 KB, and a unit test

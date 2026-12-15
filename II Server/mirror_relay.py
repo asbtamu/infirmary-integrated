@@ -21,7 +21,8 @@ posted to for 12 h are dropped, so no session's end state is kept past the day (
 Nothing is logged that identifies anyone; passwords arrive only as SHA-256 hashes and are never
 logged. Plain HTTP on the LAN with II's built-in AES key: fine for synthetic patients, not security.
 
-    py mirror_relay.py --port 8480
+    py mirror_relay.py --port 8480                    (this computer only)
+    py mirror_relay.py --port 8480 --bind 0.0.0.0     (serve the network; firewall it to the sim LAN)
 """
 from __future__ import annotations
 
@@ -34,7 +35,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 MAX_ROOMS = 500                   # Accessions held at once; an unbounded store is a memory-exhaustion lever
-MAX_FIELD = 512 * 1024            # Per-value cap; a real step is a few KB
+MAX_FIELD = 64 * 1024             # Per-value cap; a real step is a few KB. http.server already refuses a
+                                  # request line over 64 KiB (414), so a larger cap here could never apply
 STALE_AFTER = 12 * 3600           # Drop a room not posted to in 12 h: no session's end state outlives the day
 
 log = logging.getLogger("ii-mirror")
@@ -124,7 +126,8 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", type=int, default=8480)
-    ap.add_argument("--bind", default="0.0.0.0")
+    ap.add_argument("--bind", default="127.0.0.1",
+                    help="address to listen on (default: this computer only; 0.0.0.0 serves the network)")
     ap.add_argument("--log", default=None, help="log file (default: console)")
     args = ap.parse_args()
 
