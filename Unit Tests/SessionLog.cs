@@ -40,6 +40,7 @@ namespace Tests {
                 /* Format 2: the last five fields never need quoting, so they split cleanly from the right */
                 string [] tail = lines [3].Split (',') [^4..];
                 Assert.AreEqual ("Sinus Rhythm", lines [3].Split (',') [^5]);            // Rhythm sits with the vitals
+                Assert.AreEqual ("AV Block 1st Degree", SessionLog.RhythmName (II.Cardiac_Rhythms.Values.AV_Block__1st_Degree));
                 StringAssert.EndsWith (lines [0], ",temp_c,rhythm,utc_time,step_uuid,run_id,log_version");
                 StringAssert.Matches (tail [0], new System.Text.RegularExpressions.Regex (@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"));
                 CollectionAssert.AreEqual (new [] { "step-uuid-1", log.RunId, "2" }, tail [1..]);

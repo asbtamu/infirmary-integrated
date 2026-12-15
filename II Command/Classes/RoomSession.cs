@@ -418,7 +418,7 @@ namespace IICMD {
 
         /* One spelling everywhere: the log's rhythm column and the override detail must agree */
         private static string RhythmName (Cardiac_Rhythms.Values rhythm)
-            => Utility.UnderscoreToSpace (rhythm.ToString ());
+            => SessionLog.RhythmName (rhythm);
 
         private static string StepName (Scenario.Step? step)
             => step is null ? "" : !String.IsNullOrEmpty (step.Name) ? step.Name : "(unnamed step)";

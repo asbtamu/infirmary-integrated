@@ -115,6 +115,10 @@ namespace IICMD {
             }
         }
 
+        /* II's names use "__" in places (AV_Block__1st_Degree); readers get single spaces */
+        public static string RhythmName (II.Cardiac_Rhythms.Values rhythm)
+            => II.Utility.UnderscoreToSpace (rhythm.ToString ()).Replace ("  ", " ");
+
         public static string SanitizeFilename (string name) {
             foreach (char c in Path.GetInvalidFileNameChars ())
                 name = name.Replace (c, '_');
