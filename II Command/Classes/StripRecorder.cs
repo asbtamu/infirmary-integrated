@@ -78,7 +78,7 @@ namespace IICMD {
             }
         }
 
-        public const int SampleRate = 125;
+        public const int SampleRate = 500;       // Fine enough for caliper measurements
         public const double CoverageSlack = 0.5;
 
         /* The trace as evenly spaced samples, oldest first, for a consumer that draws it itself (SimEHR's
@@ -111,7 +111,10 @@ namespace IICMD {
         public static string ToJson (double [] samples, Strip strip, string? rhythm, int? hr,
             int captureId, string runId, DateTime capturedUtc, double elapsed)
             => JsonSerializer.Serialize (new {
-                format = "ii-strip/2", source = "infirmary-integrated", synthetic = true,
+                format = "ii-strip/3", source = "infirmary-integrated", synthetic = true,
+                /* II names these values mV and derives every lead from lead II on one scale, but nobody has
+                 * checked them against real recordings: nominal until clinical review says otherwise */
+                amplitude_unit = "mV", mv_per_unit = 1.0, amplitude_validated = false,
                 capture_id = captureId, run_id = runId,
                 captured_utc = capturedUtc.ToString ("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 elapsed_s = elapsed,
