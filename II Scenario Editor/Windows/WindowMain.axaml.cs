@@ -335,8 +335,10 @@ namespace IISE {
             sb.AppendLine ($"{dent}> End: Scenario");
 
             // Save in II:T1 format
-            using StreamWriter sw = new StreamWriter (filepath);
-            await sw.WriteLineAsync (".ii:t1");                                            // Metadata (type 1 savefile)
+            // Write beside the target, then swap in: a crash mid-write must not destroy the existing file
+            string tmppath = filepath + ".tmp";
+            using StreamWriter sw = new StreamWriter (tmppath);
+            await sw.WriteLineAsync (".ii:t1");                                          // Metadata (type 1 savefile)
 
             await sw.WriteLineAsync (Encryption.HashSHA256 (sb.ToString ()));              // Hash for validation
             await sw.WriteAsync (Encryption.EncryptAES (sb.ToString ()));                  // Savefile data encrypted with AES
@@ -348,6 +350,7 @@ namespace IISE {
 #endif
 
             sw.Close ();
+            File.Move (tmppath, filepath, true);
         }
 
         public void MenuFileNew_Click (object sender, RoutedEventArgs e)

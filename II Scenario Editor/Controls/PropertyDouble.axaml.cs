@@ -93,6 +93,9 @@ namespace IISE.Controls {
         private void SendPropertyChange (object? sender, EventArgs e) {
             NumericUpDown numValue = this.GetControl<NumericUpDown> ("numValue");
 
+            if (numValue.Value is null)         // Box emptied to retype: don't store it as 0
+                return;
+
             PropertyDoubleEventArgs ea = new PropertyDoubleEventArgs ();
             ea.Key = Key;
             ea.Value = (double?)numValue.Value;

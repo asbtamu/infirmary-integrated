@@ -306,11 +306,17 @@ namespace IISE.Windows {
 
                 item.Description = incItem.Description;
                 item.Step.Description = incItem.Step.Description;
-                
+                item.Step.ProgressTimer = incItem.Step.ProgressTimer;
+
                 await item.Step.Physiology.Load (incItem.Physiology.Save ());
             } else {
                 item.Name = $"Step #{ISteps.Count}";
             }
+
+            // Cascade new steps; they all used to land on the same spot, hiding each other
+            item.Step.IISEPositionX = item.Step.IISEPositionY = 25 * ((ISteps.Count - 1) % 10);
+            Canvas.SetLeft (item, item.Step.IISEPositionX);
+            Canvas.SetTop (item, item.Step.IISEPositionY);
 
             // If this is the 1st step to be created, make it the Scenario's starting step
             if (item == ISteps.First ())
