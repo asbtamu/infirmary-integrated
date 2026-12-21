@@ -41,9 +41,9 @@ namespace Tests {
 
                 /* Samples: evenly spaced, the same trace; a half-filled strip gives none rather than a false flat line */
                 double [] samples = StripRecorder.Resample (points, 6)!;
-                Assert.AreEqual (750, samples.Length);
-                Assert.AreEqual (System.Math.Round (System.Math.Sin (10), 3), samples [125]);                  // t = 1.0 s is point 10
-                Assert.AreEqual (System.Math.Round ((System.Math.Sin (10) + System.Math.Sin (11)) / 2, 3), samples [131], 0.02);   // Between points
+                Assert.AreEqual (3000, samples.Length);
+                Assert.AreEqual (System.Math.Round (System.Math.Sin (10), 3), samples [500]);                  // t = 1.0 s is point 10
+                Assert.AreEqual (System.Math.Round ((System.Math.Sin (10) + System.Math.Sin (11)) / 2, 3), samples [525], 0.02);   // Between points
                 Assert.IsNull (StripRecorder.Resample (points.Skip (30).ToList (), 6));
 
                 SessionLog.Vitals v = new (107, 88, 54, 89, 28, 30, 37.0, "Sinus Rhythm");
@@ -64,17 +64,42 @@ namespace Tests {
                 /* The JSON names its capture and run, and carries the same time as its log row */
                 using System.Text.Json.JsonDocument parsed = System.Text.Json.JsonDocument.Parse (File.ReadAllText (Path.ChangeExtension (path2, ".json")));
                 System.Text.Json.JsonElement j = parsed.RootElement;
-                Assert.AreEqual ("ii-strip/2", j.GetProperty ("format").GetString ());
+                Assert.AreEqual ("ii-strip/3", j.GetProperty ("format").GetString ());
+                Assert.AreEqual ("mV", j.GetProperty ("amplitude_unit").GetString ());
+                Assert.AreEqual (1.0, j.GetProperty ("mv_per_unit").GetDouble ());
+                Assert.IsFalse (j.GetProperty ("amplitude_validated").GetBoolean ());
                 Assert.AreEqual (2, j.GetProperty ("capture_id").GetInt32 ());
                 StringAssert.Contains (Path.GetFileName (path2), "_strip_002_");
                 Assert.AreEqual (log.RunId, j.GetProperty ("run_id").GetString ());
                 StringAssert.Contains (rows [2], "," + j.GetProperty ("captured_utc").GetString () + ",");
                 Assert.AreEqual (rows [2].Split (',') [1], j.GetProperty ("elapsed_s").GetDouble ().ToString ("0.0", System.Globalization.CultureInfo.InvariantCulture));
-                Assert.AreEqual (750, j.GetProperty ("samples").GetArrayLength ());
-                Assert.AreEqual (125, j.GetProperty ("hz").GetInt32 ());
+                Assert.AreEqual (3000, j.GetProperty ("samples").GetArrayLength ());
+                Assert.AreEqual (500, j.GetProperty ("hz").GetInt32 ());
                 Assert.AreEqual ("ECG_II", j.GetProperty ("lead").GetString ());
 
                 Assert.AreEqual ("AV Block 1st Degree", SessionLog.RhythmName (II.Cardiac_Rhythms.Values.AV_Block__1st_Degree));
+            } finally {
+                if (Directory.Exists (dir))
+                    Directory.Delete (dir, true);
+            }
+        }
+
+        [TestMethod]
+        public void ElapsedNeverStepsBack_AcrossThreads () {
+            string dir = Path.Combine (Path.GetTempPath (), "ii-sessionlog-" + Guid.NewGuid ().ToString ("N"));
+
+            try {
+                SessionLog log = new ("Room 1", "Test", dir);
+                System.Threading.Tasks.Parallel.For (0, 400, i => log.Add ("vitals", "Baseline"));
+
+                var rows = File.ReadAllLines (log.FilePath).Skip (1).Select (l => l.Split (',')).ToList ();
+                Assert.AreEqual (400, rows.Count);
+                for (int i = 0; i < rows.Count; i++) {
+                    Assert.AreEqual ((i + 1).ToString (), rows [i] [^1]);                               // seq is file order
+                    if (i > 0)
+                        Assert.IsTrue (double.Parse (rows [i] [1], System.Globalization.CultureInfo.InvariantCulture)
+                            >= double.Parse (rows [i - 1] [1], System.Globalization.CultureInfo.InvariantCulture));
+                }
             } finally {
                 if (Directory.Exists (dir))
                     Directory.Delete (dir, true);
