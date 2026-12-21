@@ -156,7 +156,8 @@ namespace II.Server {
                      * stored; the relay hands back the room as it stands (updated, patient, source). */
                     if (server_code == "CONFLICT") {
                         string updated = (await sr.ReadLineAsync ())?.Trim () ?? "";
-                        string patient = Encryption.DecryptAES (((await sr.ReadLineAsync ())?.Trim () ?? "").Replace (' ', '+'));
+                        /* Not trimmed: base64 that begins or ends with '+' is stored with a space there */
+                        string patient = Encryption.DecryptAES (((await sr.ReadLineAsync ()) ?? "").Replace (' ', '+'));
                         m.Conflict = (updated, patient, (await sr.ReadLineAsync ())?.Trim () ?? "");
                         return ServerResponse.Conflict;
                     }

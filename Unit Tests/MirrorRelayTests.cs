@@ -118,7 +118,7 @@ namespace Tests {
         private static async Task<string> Peek (string accession) {
             string [] lines = (await _Ehr.GetStringAsync ($"{_Url}mirror_get.php?accession={accession}"
                 + $"&accesshash={Encryption.HashSHA256 ("ACCESS1")}&observe=1")).Split ('\n');
-            return lines.Length > 1 ? Encryption.DecryptAES (lines [1].Trim ().Replace (' ', '+')) : "";
+            return lines.Length > 1 ? Encryption.DecryptAES (lines [1].Replace (' ', '+')) : "";     // Not trimmed: see below
         }
 
         private static async Task<bool> RelayShowsHR (string accession, int hr) {
@@ -199,6 +199,23 @@ namespace Tests {
             } finally {
                 try { Directory.Delete (dir, true); } catch { }
             }
+        }
+
+        /* About one II post in 64 encrypts to base64 that begins with '+'. II sends it unencoded, so the
+         * relay stores a leading space; a refused post must still hand that patient back readable. */
+        [TestMethod]
+        public async Task RefusedPost_ReadsAPatientStoredWithALeadingSpace () {
+            if (_Relay is null) Assert.Inconclusive ("Python not available");
+
+            string text = "";
+            for (int i = 0; !Encryption.EncryptAES (text = $"HR:{i}\n").StartsWith ('+'); i++) ;
+
+            Mirror host = Host ();
+            Assert.AreEqual (Server.ServerResponse.Success, await Server.Post_StepMirror (host, text, DateTime.UtcNow));
+
+            host.Seen = "stale";
+            Assert.AreEqual (Server.ServerResponse.Conflict, await Server.Post_StepMirror (host, "HR:1\n", DateTime.UtcNow.AddSeconds (1)));
+            Assert.AreEqual (text, host.Conflict?.Patient);
         }
 
         [TestMethod]
