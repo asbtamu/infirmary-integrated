@@ -84,7 +84,7 @@ namespace IICMD {
                     card.Session?.LogVitalsSample ();
 
                     if (card.Session?.IsBroadcasting ?? false) {
-                        _ = card.Session.PostCurrentStep ();
+                        _ = card.Session.PostCurrentStep (repost: true);
                         _ = RefreshReception (card);
                     }
                 }

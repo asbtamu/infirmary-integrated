@@ -32,6 +32,12 @@ namespace II.Server {
 
         public DateTime PatientUpdated;
 
+        /* Sharing a room with another writer (mirror_relay.py only). A host that sets Seen to the
+         * "updated" value it last saw has its post refused, with the room handed back in Conflict,
+         * if anyone else has posted since. Left empty (II:SIM), posts behave as they always did. */
+        public string Seen = "";
+        public (string Updated, string Patient, string Source)? Conflict;
+
         public string Accession {
             // Can use local CultureInfo for ToUpper()- does not break functionality, works for end user
             // Rather than using Invariant culture

@@ -46,6 +46,12 @@ namespace IICMD {
 
         private readonly System.Threading.SemaphoreSlim _PostLock = new (1, 1);
 
+        /* Sharing the room with another writer (an EHR posting a patient to the relay): see PostCurrentStep.
+         * _Take is 1 while an operator's change has not yet been posted; _LastSent is the stamp of the
+         * previous post attempt, whether or not the relay's reply came back. */
+        private int _Take = 1;
+        private string? _LastSent;
+
         /* Resting-default physiology broadcast while the room has no scenario loaded.
          * Rooms are permanent and scenarios are per-class, so a room is often LIVE before its
          * scenario exists. Posting a placeholder keeps the room's relay row present, which
@@ -56,6 +62,7 @@ namespace IICMD {
 
         /* Record of the current scenario run (see SessionLog); null while no scenario is loaded */
         public SessionLog? Log { get; private set; }
+        public string? LogFolder;                   // Null: SessionLog.DefaultFolder (tests point it elsewhere)
 
         /* The room's ECG as its monitor shows it, for CaptureStrip (see StripRecorder) */
         private readonly StripRecorder _Strip;
@@ -154,7 +161,7 @@ namespace IICMD {
             await (Scenario.Physiology?.Activate () ?? Task.CompletedTask);
 
             Log = new SessionLog (RoomName,
-                !String.IsNullOrEmpty (Scenario.Name) ? Scenario.Name : Path.GetFileNameWithoutExtension (filepath));
+                !String.IsNullOrEmpty (Scenario.Name) ? Scenario.Name : Path.GetFileNameWithoutExtension (filepath), LogFolder);
             LogEvent ("session_start", $"Loaded {Path.GetFileName (filepath)}", CurrentVitals ());
             if (SessionCode.Length > 0)
                 LogEvent ("session_code", SessionCode);         // Every run's log names its session
@@ -244,8 +251,9 @@ namespace IICMD {
             await _PostLock.WaitAsync ();
 
             try {
-                _IdlePhysiology ??= new Physiology (Timer_Simulation);
+                _IdlePhysiology = new Physiology (Timer_Simulation);    // Fresh: it may hold an adopted patient
                 _IdlePhysiology.Updated = NextStamp ();
+                Mirror.Seen = "";                                       // The scrub replaces whatever is there
 
                 await Mirror.PostStep (
                     new Scenario.Step (Timer_Simulation) { Physiology = _IdlePhysiology },
@@ -257,9 +265,19 @@ namespace IICMD {
             }
         }
 
-        public async Task<Server.ServerResponse> PostCurrentStep () {
+        /* repost: the dashboard's 5 s re-send of an unchanged room, as opposed to an operator's change.
+         *
+         * The room may have a second writer: an EHR posting a patient straight to the relay. A re-post
+         * therefore tells the relay which "updated" value this room last saw (Mirror.Seen). If someone
+         * else has posted since, the relay refuses the re-post and hands back the room as it stands, and
+         * this room adopts that patient instead of overwriting it. An operator's change is sent without
+         * Seen, so it always replaces what is there: the last change wins. */
+        public async Task<Server.ServerResponse> PostCurrentStep (bool repost = false) {
             if (Mirror.Status != Mirror.Statuses.HOST)
                 return Server.ServerResponse.NA;
+
+            if (!repost)
+                System.Threading.Interlocked.Exchange (ref _Take, 1);
 
             Physiology? physiology = Scenario?.Physiology;
 
@@ -292,16 +310,83 @@ namespace IICMD {
                 return Server.ServerResponse.NA;
 
             try {
-                physiology.Updated = NextStamp ();
+                if (System.Threading.Interlocked.Exchange (ref _Take, 0) == 1)
+                    Mirror.Seen = "";
 
-                return await Mirror.PostStep (
+                physiology.Updated = NextStamp ();
+                string? sent = Utility.DateTime_ToString (physiology.Updated);
+
+                Server.ServerResponse resp = await Mirror.PostStep (
                     new Scenario.Step (Timer_Simulation) {
                         Physiology = physiology,
                     },
                     Server);
+
+                if (resp == Server.ServerResponse.Success) {
+                    Mirror.Seen = sent ?? "";
+                } else if (resp == Server.ServerResponse.Conflict && Mirror.Conflict is var (updated, patient, source)) {
+                    Mirror.Seen = updated;
+
+                    /* The relay holding our own previous stamp means that post was stored and only its
+                     * reply was lost: nothing to adopt */
+                    if (updated != _LastSent)
+                        await Adopt (physiology, updated, patient, source);
+
+                    resp = Server.ServerResponse.Success;       // The room and the relay agree again
+                }
+
+                _LastSent = sent;
+                return resp;
             } finally {
                 _PostLock.Release ();
             }
+        }
+
+        /* Takes on a patient another writer posted to this room's relay row: every setting, as a room
+         * monitor would. Logged as a vitals_override whose detail starts with the writer's name in
+         * brackets ("[relay]" when it gave none), so a debrief can tell it from an operator's edit. */
+        private async Task Adopt (Physiology p, string updated, string patient, string source) {
+            DateTime stamp = Utility.DateTime_FromString (updated);
+            if (stamp > _LastPostedStamp)                       // Our next post must be newer than theirs
+                _LastPostedStamp = stamp;
+
+            static string Settings (Physiology p) { string s = p.Save (); return s.Substring (s.IndexOf ('\n') + 1); }   // Less "Updated"
+
+            string was = Settings (p);
+            var before = Shown (p);
+
+            await p.Load (patient);
+
+            if (Settings (p) == was)                            // The same patient, sent again
+                return;
+
+            List<string> changes = Changes (before, Shown (p));
+            LogEvent ("vitals_override",
+                $"[{(source.Length > 0 ? source : "relay")}] {(changes.Count > 0 ? String.Join ("; ", changes) : "other settings")}",
+                p == Physiology ? CurrentVitals () : null);
+
+            if (changes.Count > 0)
+                ScheduleStrip ();
+        }
+
+        /* The settings an override row describes */
+        private static (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T, Cardiac_Rhythms.Values Rhythm) Shown (Physiology p)
+            => (p.VS_Settings.HR, p.VS_Settings.NSBP, p.VS_Settings.NDBP, p.VS_Settings.SPO2, p.VS_Settings.RR,
+                p.VS_Settings.ETCO2, p.VS_Settings.T, p.Cardiac_Rhythm.Value);
+
+        private static List<string> Changes (
+                (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T, Cardiac_Rhythms.Values Rhythm) was,
+                (int HR, int NSBP, int NDBP, int SPO2, int RR, int ETCO2, double T, Cardiac_Rhythms.Values Rhythm) now) {
+            List<string> changes = new ();
+            void Diff (string name, double before, double after) {
+                if (before != after)
+                    changes.Add ($"{name} {before:0.#}→{after:0.#}");
+            }
+            if (was.Rhythm != now.Rhythm)
+                changes.Add ($"Rhythm {RhythmName (was.Rhythm)}→{RhythmName (now.Rhythm)}");
+            Diff ("HR", was.HR, now.HR); Diff ("SBP", was.NSBP, now.NSBP); Diff ("DBP", was.NDBP, now.NDBP);
+            Diff ("SpO2", was.SPO2, now.SPO2); Diff ("RR", was.RR, now.RR); Diff ("EtCO2", was.ETCO2, now.ETCO2); Diff ("T", was.T, now.T);
+            return changes;
         }
 
         private DateTime NextStamp () {
@@ -521,16 +606,7 @@ namespace IICMD {
             if (p is null)
                 return;
 
-            Physiology.Vital_Signs was = p.VS_Settings;
-            List<string> changes = new ();
-            void Diff (string name, double before, double after) {
-                if (before != after)
-                    changes.Add ($"{name} {before:0.#}→{after:0.#}");
-            }
-            if (p.Cardiac_Rhythm.Value != rhythm)
-                changes.Add ($"Rhythm {RhythmName (p.Cardiac_Rhythm.Value)}→{RhythmName (rhythm)}");
-            Diff ("HR", was.HR, hr); Diff ("SBP", was.NSBP, nsbp); Diff ("DBP", was.NDBP, ndbp);
-            Diff ("SpO2", was.SPO2, spo2); Diff ("RR", was.RR, rr); Diff ("EtCO2", was.ETCO2, etco2); Diff ("T", was.T, t);
+            List<string> changes = Changes (Shown (p), (hr, nsbp, ndbp, spo2, rr, etco2, t, rhythm));
 
             await p.UpdateParameters_Cardiac (
                 hr,

@@ -2,7 +2,10 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
+using System.Linq;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -98,6 +101,104 @@ namespace Tests {
             int length = Encryption.EncryptAES (step.Save ()).Length + 300;      // + accession, hashes, date, path
             Console.WriteLine ($"post request line ~{length} bytes");
             Assert.IsTrue (length < 16 * 1024, $"step post is {length} bytes; the relay's limit is 65536");
+        }
+
+        /* What an EHR does: a patient posted straight to the relay, percent-encoded, naming itself */
+        private static readonly HttpClient _Ehr = new ();
+
+        private static async Task<string> EhrPost (string accession, int hr, DateTime updated) {
+            string text = $"> Begin: Physiology\n{(await StepWithHR (hr)).Physiology!.Save ()}> End: Physiology\n";
+            return await _Ehr.GetStringAsync ($"{_Url}mirror_post.php?accession={accession}"
+                + $"&key_access={Encryption.HashSHA256 ("ACCESS1")}&key_edit={Encryption.HashSHA256 ("EDIT1")}"
+                + $"&patient={Uri.EscapeDataString (Encryption.EncryptAES (text))}"
+                + $"&updated={Uri.EscapeDataString (II.Utility.DateTime_ToString (updated)!)}&source=simehr");
+        }
+
+        /* The room as the relay holds it, read without counting as a room PC */
+        private static async Task<string> Peek (string accession) {
+            string [] lines = (await _Ehr.GetStringAsync ($"{_Url}mirror_get.php?accession={accession}"
+                + $"&accesshash={Encryption.HashSHA256 ("ACCESS1")}&observe=1")).Split ('\n');
+            return lines.Length > 1 ? Encryption.DecryptAES (lines [1].Trim ().Replace (' ', '+')) : "";
+        }
+
+        private static async Task<bool> RelayShowsHR (string accession, int hr) {
+            for (int i = 0; i < 50; i++) {                  // An operator's post is sent without being awaited
+                if ((await Peek (accession)).Split ('\n').Any (l => l.Trim () == $"HR:{hr}")) return true;
+                await Task.Delay (100);
+            }
+            return false;
+        }
+
+        /* II Command sharing a room with an EHR: the EHR's patient is adopted and logged, not overwritten
+         * by the 5 s re-post, and an operator's change still replaces it */
+        [TestMethod]
+        public async Task SecondWriter_IsAdoptedAndOperatorStillWins () {
+            if (_Relay is null) Assert.Inconclusive ("Python not available");
+
+            string dir = Path.Combine (Path.GetTempPath (), "ii-adopt-" + Guid.NewGuid ().ToString ("N"));
+            Directory.CreateDirectory (dir);
+
+            try {
+                Scenario authored = new (new II.Timer (), true) { Name = "Test" };
+                string body = $"> Begin: Scenario\n{await authored.Save ()}> End: Scenario\n";
+                string file = Path.Combine (dir, "test.ii");
+                System.IO.File.WriteAllText (file, $".ii:t1\n{Encryption.HashSHA256 (body)}\n{Encryption.EncryptAES (body)}");
+
+                using System.Timers.Timer main = new ();
+                using IICMD.RoomSession room = new (main) { RoomName = "Room 1", LogFolder = dir };
+                Assert.IsTrue (await room.LoadScenarioFile (file));
+
+                string accession = Host ().Accession;
+                Assert.AreEqual (Server.ServerResponse.Success, await room.StartBroadcast (_Url, accession, "ACCESS1", "EDIT1"));
+                Assert.AreEqual (Server.ServerResponse.Success, await room.PostCurrentStep (repost: true));    // Nothing to adopt
+                Assert.AreNotEqual (133, room.Physiology!.VS_Settings.HR);
+                int was = room.Physiology.VS_Settings.HR;
+
+                /* The EHR posts; its clock is ahead of ours */
+                Assert.AreEqual ("ENTRY_UPDATED", await EhrPost (accession, 133, DateTime.UtcNow.AddSeconds (30)));
+
+                Assert.AreEqual (Server.ServerResponse.Success, await room.PostCurrentStep (repost: true));
+                Assert.AreEqual (133, room.Physiology.VS_Settings.HR);
+                Assert.AreEqual (131, room.Physiology.VS_Settings.NSBP);
+                Assert.IsTrue (await RelayShowsHR (accession, 133));                 // Not overwritten
+
+                List<IICMD.SessionLog.Entry> overrides = room.Log!.Entries.Where (e => e.Event == "vitals_override").ToList ();
+                Assert.AreEqual (1, overrides.Count);
+                StringAssert.StartsWith (overrides [0].Detail, "[simehr] ");
+                StringAssert.Contains (overrides [0].Detail, $"HR {was}→133");
+                Assert.AreEqual (133, overrides [0].Vitals!.HR);
+
+                /* The next re-posts carry the adopted patient, are accepted, and log nothing more */
+                Assert.AreEqual (Server.ServerResponse.Success, await room.PostCurrentStep (repost: true));
+                Assert.AreEqual (Server.ServerResponse.Success, await room.PostCurrentStep (repost: true));
+                Assert.IsTrue (await RelayShowsHR (accession, 133));
+                Assert.AreEqual (1, room.Log.Entries.Count (e => e.Event == "vitals_override"));
+
+                /* A room PC accepts II Command's re-post as newer than the EHR's post it already applied */
+                Mirror client = new (new II.Timer ()) {
+                    Status = Mirror.Statuses.CLIENT, ServerAddress = _Url, Accession = accession, PasswordAccess = "ACCESS1",
+                    PatientUpdated = DateTime.UtcNow.AddSeconds (30),
+                };
+                Assert.AreEqual ((true, (int?)null), await Server.Get_MirrorReadAge (room.Mirror));   // Peek never counted as a room PC
+                Scenario.Step received = new (new II.Timer ());
+                await client.GetStep (received, new Server (new II.Timer ()));
+                Assert.AreEqual (133, received.Physiology?.VS_Settings.HR);
+
+                /* The EHR posts again, then the operator edits the card before the next re-post: the operator's is the later change */
+                Assert.AreEqual ("ENTRY_UPDATED", await EhrPost (accession, 140, DateTime.UtcNow.AddSeconds (60)));
+                await room.ApplyVitalOverrides (new Dictionary<IICMD.RoomSession.Vital, double> { [IICMD.RoomSession.Vital.HR] = 90 });
+                Assert.IsTrue (await RelayShowsHR (accession, 90));
+
+                Server.ServerResponse again = Server.ServerResponse.NA;         // NA: the operator's post is still finishing
+                for (int i = 0; i < 100 && again == Server.ServerResponse.NA; i++, await Task.Delay (20))
+                    again = await room.PostCurrentStep (repost: true);
+                Assert.AreEqual (Server.ServerResponse.Success, again);
+                Assert.AreEqual (90, room.Physiology.VS_Settings.HR);
+                Assert.IsTrue (await RelayShowsHR (accession, 90));
+                Assert.AreEqual ("HR 133→90", room.Log.Entries.Last (e => e.Event == "vitals_override").Detail);
+            } finally {
+                try { Directory.Delete (dir, true); } catch { }
+            }
         }
 
         [TestMethod]

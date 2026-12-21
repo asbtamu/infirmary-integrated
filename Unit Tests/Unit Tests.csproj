@@ -30,6 +30,7 @@
     <Compile Include="..\II Command\Classes\SessionLog.cs" Link="Linked\SessionLog.cs" />
     <Compile Include="..\II Command\Classes\StationMap.cs" Link="Linked\StationMap.cs" />
     <Compile Include="..\II Command\Classes\StripRecorder.cs" Link="Linked\StripRecorder.cs" />
+    <Compile Include="..\II Command\Classes\RoomSession.cs" Link="Linked\RoomSession.cs" />
   </ItemGroup>
 
   <Import Project="..\II Library\II Library.projitems" Label="Shared" />

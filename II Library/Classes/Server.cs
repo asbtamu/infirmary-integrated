@@ -39,7 +39,8 @@ namespace II.Server {
             NA,
             Success,
             ErrorCredentials,
-            ErrorNameResolution
+            ErrorNameResolution,
+            Conflict                // Relay refused a post carrying Mirror.Seen: see Mirror.Conflict
         }
         
         /* One client for the process: a new HttpClient per call leaks sockets (and early returns
@@ -140,7 +141,8 @@ namespace II.Server {
                     $"{m.ServerAddress}{(m.ServerAddress.EndsWith ('/') ? String.Empty : '/')}"
                     + $"mirror_post.php?accession={m.Accession}"
                     + $"&key_access={Encryption.HashSHA256 (m.PasswordAccess)}&key_edit={Encryption.HashSHA256 (m.PasswordEdit)}"
-                    + $"&patient={Encryption.EncryptAES (pStr)}&updated={Utility.DateTime_ToString (pUp)}");
+                    + $"&patient={Encryption.EncryptAES (pStr)}&updated={Utility.DateTime_ToString (pUp)}"
+                    + (m.Seen.Length > 0 ? $"&seen={m.Seen}" : ""));
                 
                 HttpResponseMessage resp = await _Http.GetAsync (requri);
 
@@ -149,6 +151,15 @@ namespace II.Server {
                 
                 using (StringReader sr = new(await resp.Content.ReadAsStringAsync ())) {
                     server_code = (await sr.ReadLineAsync ())?.Trim () ?? "";
+
+                    /* mirror_relay.py only: someone else posted to this room since m.Seen. Nothing was
+                     * stored; the relay hands back the room as it stands (updated, patient, source). */
+                    if (server_code == "CONFLICT") {
+                        string updated = (await sr.ReadLineAsync ())?.Trim () ?? "";
+                        string patient = Encryption.DecryptAES (((await sr.ReadLineAsync ())?.Trim () ?? "").Replace (' ', '+'));
+                        m.Conflict = (updated, patient, (await sr.ReadLineAsync ())?.Trim () ?? "");
+                        return ServerResponse.Conflict;
+                    }
                 }
 
                 // These response codes are hard-coded into II Server/mirror_post.php
