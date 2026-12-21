@@ -193,6 +193,10 @@ namespace IISIM {
         private void LockToMonitor (DeviceMonitor monitor) {
             monitor.Closed += (s, e) => _ = Exit ();
 
+            /* A release build shows this window again when its 2 s splash ends, which can be after this
+             * runs: hide it every time it opens, not only now */
+            Opened += (s, e) => Hide ();
+
             ShowInTaskbar = false;
             Hide ();
         }
