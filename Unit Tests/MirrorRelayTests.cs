@@ -54,6 +54,29 @@ namespace Tests {
             return step;
         }
 
+        /* About one step in sixty encrypts to text starting with "+". Such a step used to be lost on the
+         * way to the room: the "+" became a space in the URL and the reader trimmed it off. */
+        [TestMethod]
+        public async Task StepStartingWithPlus_ReachesTheRoom () {
+            if (_Relay is null) { Assert.Inconclusive ("python not available"); return; }
+
+            Scenario.Step step;
+            do {
+                step = await StepWithHR (141);
+            } while (!Encryption.EncryptAES (step.Save ()).StartsWith ('+'));
+
+            Mirror host = Host ();
+            Server server = new (new II.Timer ());
+            Assert.AreEqual (Server.ServerResponse.Success, await host.PostStep (step, server));
+
+            Mirror client = new (new II.Timer ()) {
+                Status = Mirror.Statuses.CLIENT, ServerAddress = _Url, Accession = host.Accession, PasswordAccess = host.PasswordAccess,
+            };
+            (Server.ServerResponse resp, Scenario.Step? got) = await server.Get_StepMirror (client);
+            Assert.AreEqual (Server.ServerResponse.Success, resp);
+            Assert.AreEqual (141, got?.Physiology?.HR);
+        }
+
         /* No relay address must never fall back to upstream's public server */
         [TestMethod]
         public async Task NoServerAddress_FailsClosed () {
