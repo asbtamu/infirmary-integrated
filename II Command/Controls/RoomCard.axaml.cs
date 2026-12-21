@@ -44,11 +44,9 @@ namespace IICMD {
 
             Session.StepChanged += OnStepChanged;
 
-            this.GetControl<TextBox> ("tbRoomName").Text = Session.RoomName;
-            this.GetControl<TextBox> ("tbRoomName").LostFocus += (s, e) => {
-                if (Session is not null)
-                    Session.RoomName = this.GetControl<TextBox> ("tbRoomName").Text ?? Session.RoomName;
-            };
+            ComboBox cbRoom = this.GetControl<ComboBox> ("cbRoom");
+            cbRoom.PointerEntered += (s, e) => FillRooms ();          // Other cards may have taken or freed a station
+            cbRoom.SelectionChanged += OnRoomPicked;
 
             InitVitalEditing ();
 
@@ -208,7 +206,7 @@ namespace IICMD {
                 if (Session is null)
                     return;
 
-                this.GetControl<TextBox> ("tbRoomName").Text = Session.RoomName;
+                FillRooms ();
 
                 TextBlock txt = this.GetControl<TextBlock> ("txtScenarioName");
 
@@ -380,7 +378,7 @@ namespace IICMD {
             foreach (var (name, _) in _EditableVitals)
                 this.GetControl<TextBox> ($"tb{name}").FontSize = compact ? 16 : 22;
 
-            this.GetControl<TextBox> ("tbRoomName").FontSize = compact ? 14 : 16;
+            this.GetControl<ComboBox> ("cbRoom").FontSize = compact ? 14 : 16;
             this.GetControl<Border> ("brdCard").Margin = compact ? new Thickness (3) : new Thickness (6);
             this.GetControl<Border> ("brdCard").Padding = compact ? new Thickness (6) : new Thickness (8);
         }
@@ -403,6 +401,46 @@ namespace IICMD {
 
             if (path is not null)
                 await LoadScenario (path);
+        }
+
+        /* The room dropdown: this room, then every station no other card has */
+        private bool _FillingRooms;
+
+        private void FillRooms () {
+            if (Session is null || Owner is null)
+                return;
+
+            ComboBox cb = this.GetControl<ComboBox> ("cbRoom");
+            if (cb.IsDropDownOpen)
+                return;
+
+            List<string> names = Owner.StationsFor (Session).Select (st => st.Name).ToList ();
+            names.Remove (Session.RoomName);
+            names.Sort (StringComparer.OrdinalIgnoreCase);
+            names.Insert (0, Session.RoomName);
+
+            _FillingRooms = true;
+            cb.ItemsSource = names;
+            cb.SelectedIndex = 0;
+            _FillingRooms = false;
+        }
+
+        /* Picking a station gives the card that room's name and fixed credentials, as Add Room does */
+        private void OnRoomPicked (object? s, SelectionChangedEventArgs e) {
+            if (_FillingRooms || Session is null || Owner is null
+                    || this.GetControl<ComboBox> ("cbRoom").SelectedItem is not string name || name == Session.RoomName)
+                return;
+
+            StationMap.Station? st = Owner.StationsFor (Session).FirstOrDefault (x => x.Name == name);
+            string? error = "That room is already on the dashboard.";
+
+            if (st is not null && Session.SetCredentials (st.Accession, st.PasswordAccess, st.PasswordEdit, out error))
+                Session.RoomName = st.Name;
+            else
+                Owner.ShowStatus ($"{Session.RoomName}: {error}", true);
+
+            Dispatcher.UIThread.Post (FillRooms);       // After the dropdown has closed
+            RefreshBroadcastStatus ();
         }
 
         private async void OnClick_Room (object? s, RoutedEventArgs e) {

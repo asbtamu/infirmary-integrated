@@ -23,6 +23,7 @@ namespace IICMD {
         public record Station (string Key, string Name, string Accession, string PasswordAccess, string PasswordEdit);
 
         public string Source { get; init; } = "";
+        public string Server { get; init; } = "";        // Relay address; the room launchers use the same one
         public int Rows { get; init; }
         public int Cols { get; init; }
         public List<Cell> Cells { get; init; } = new ();
@@ -64,6 +65,7 @@ namespace IICMD {
 
             return new StationMap {
                 Source = source,
+                Server = root.TryGetProperty ("server", out JsonElement sv) ? sv.GetString () ?? "" : "",
                 Rows = root.GetProperty ("rows").GetInt32 (),
                 Cols = root.GetProperty ("cols").GetInt32 (),
                 Cells = cells,

@@ -65,10 +65,13 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <TextBox
-						Name="tbRoomName"
+        <!-- Pick the room from the station list (type a letter to jump); rename a room in "Room..." -->
+        <ComboBox
+						Name="cbRoom"
 						Grid.Column="0"
 						MinWidth="110"
+						MaxDropDownHeight="400"
+						IsTextSearchEnabled="True"
 						FontWeight="Bold"
 						FontSize="16" />
 

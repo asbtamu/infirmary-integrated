@@ -56,7 +56,8 @@ namespace IICMD {
 
             Instance = app;
 
-            this.GetControl<TextBox> ("tbServerAddress").Text = Mirror.DefaultServer;
+            /* The station file names the relay the room PCs were set up with; the operator shouldn't have to type it */
+            this.GetControl<TextBox> ("tbServerAddress").Text = StationMap.Load ()?.Server is { Length: > 0 } server ? server : Mirror.DefaultServer;
 
             _UITimer.Interval = TimeSpan.FromSeconds (1);
             _UITimer.Tick += (s, e) => {
@@ -160,6 +161,14 @@ namespace IICMD {
             this.GetControl<WrapPanel> ("panelRooms").Children.Add (card);
 
             return card;
+        }
+
+        /* Stations a card can switch to: every station not already on another card */
+        public List<StationMap.Station> StationsFor (RoomSession self) {
+            HashSet<string> inUse = new (Instance?.Sessions.Where (rs => rs != self).Select (rs => rs.Mirror.Accession) ?? Enumerable.Empty<string> (),
+                StringComparer.OrdinalIgnoreCase);
+
+            return StationMap.Load ()?.Stations.Values.Where (st => !inUse.Contains (st.Accession)).ToList () ?? new ();
         }
 
         public async Task RemoveRoom (RoomCard card) {
