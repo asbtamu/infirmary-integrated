@@ -559,18 +559,22 @@ namespace IISE.Windows {
             int majorStack = 10;
 
             for (int i = 0; i < ISteps.Count; i++) {
-                Canvas.SetLeft (ISteps [i],
+                double left =
                     (minorOffset * i)                                                                   // Cascading "minor" offset: x axis
-                    - (System.Math.Floor ((double)(i / majorStack)) * majorStack * minorOffset));       // Reverts the "minor" offset every "major" offset to the stack's starting point
+                    - (System.Math.Floor ((double)(i / majorStack)) * majorStack * minorOffset);        // Reverts the "minor" offset every "major" offset to the stack's starting point
 
-                Canvas.SetTop (ISteps [i],
+                double top =
                     (minorOffset * i)                                                                   // Cascading "minor" offset: y axis
                     + (System.Math.Floor ((double)(i / majorStack)) * majorOffset)                      // Adds a new "row" of cascading w/ a "major" offset
-                    - (System.Math.Floor ((double)(i / majorStack)) * majorStack * minorOffset));       // But reverts the "minor" offset to the stack's starting point
+                    - (System.Math.Floor ((double)(i / majorStack)) * majorStack * minorOffset);        // But reverts the "minor" offset to the stack's starting point
 
-                /* Set Step's metadata for saving/loading positioning data */
-                ISteps [i].Step.IISEPositionX = (int)ISteps [i].Bounds.Left;
-                ISteps [i].Step.IISEPositionY = (int)ISteps [i].Bounds.Top;
+                Canvas.SetLeft (ISteps [i], left);
+                Canvas.SetTop (ISteps [i], top);
+
+                /* Set Step's metadata for saving/loading positioning data
+                 * (not from Bounds: that still holds the old position until the next layout pass) */
+                ISteps [i].Step.IISEPositionX = (int)left;
+                ISteps [i].Step.IISEPositionY = (int)top;
             }
 
             await UpdateIProgressions ();
@@ -710,14 +714,15 @@ namespace IISE.Windows {
                 if (double.IsNaN (curLeft)) curLeft = ISelectedStep.Bounds.Left;      // Never positioned yet
                 if (double.IsNaN (curTop)) curTop = ISelectedStep.Bounds.Top;
 
-                double left = curLeft + deltaPosition.X;
-                double top = curTop + deltaPosition.Y;
+                // Clamp into the canvas. Refusing out-of-range moves (as before) left a step that
+                // was already past the edge, e.g. a file laid out on a bigger screen, stuck there
+                curLeft = System.Math.Clamp (curLeft + deltaPosition.X, 0,
+                    System.Math.Max (0, ICanvas.Bounds.Width - ISelectedStep.Bounds.Width));
+                curTop = System.Math.Clamp (curTop + deltaPosition.Y, 0,
+                    System.Math.Max (0, ICanvas.Bounds.Height - ISelectedStep.Bounds.Height));
 
-                if (left > 0 && (left < ICanvas.Bounds.Width - ISelectedStep.Bounds.Width))
-                    Canvas.SetLeft (ISelectedStep, curLeft = left);
-
-                if (top > 0 && (top < ICanvas.Bounds.Height - ISelectedStep.Bounds.Height))
-                    Canvas.SetTop (ISelectedStep, curTop = top);
+                Canvas.SetLeft (ISelectedStep, curLeft);
+                Canvas.SetTop (ISelectedStep, curTop);
 
                 /* Set Step's metadata for saving/loading positioning data */
                 ISelectedStep.Step.IISEPositionX = (int)curLeft;

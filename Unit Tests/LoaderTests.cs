@@ -28,6 +28,17 @@ namespace Tests {
         }
 
         [TestMethod]
+        public async Task Step_DefaultProgressionMustExist () {
+            Scenario.Step dead = new (new II.Timer ());
+            await dead.Load ("DefaultProgression:gone\n> Begin: Progression\nUUID:p1\nDestinationUUID:s2\n> End: Progression\n");
+            Assert.IsNull (dead.DefaultProgression);        // Was kept with no destination: the scenario stalled here
+
+            Scenario.Step live = new (new II.Timer ());
+            await live.Load ("DefaultProgression:p1\n> Begin: Progression\nUUID:p1\nDestinationUUID:s2\n> End: Progression\n");
+            Assert.AreEqual ("s2", live.DefaultProgression?.DestinationUUID);
+        }
+
+        [TestMethod]
         public void WindowSettings_ShortLineFallsBackToDefaults () {
             II.Settings.Window w = II.Settings.Window.Load ("10,20");
 

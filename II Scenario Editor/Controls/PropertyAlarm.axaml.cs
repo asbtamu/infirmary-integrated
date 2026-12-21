@@ -147,8 +147,11 @@ namespace IISE.Controls {
                 Key = Key
             };
 
-            if (Values != null && Values.Count > 0)
-                ea.Value = new Alarm (Key, pchkEnabled.IsChecked, (int)pnumHigh.Value, (int)pnumLow.Value, (Alarm.Priorities)pcmbPriority.SelectedIndex);
+            if (pnumHigh.Value is null || pnumLow.Value is null)        // Box emptied: the casts below would crash the app
+                return;
+
+            if (Values != null && Values.Count > 0)     // Alarm() takes low before high; these were passed swapped
+                ea.Value = new Alarm (Key, pchkEnabled.IsChecked, (int)pnumLow.Value, (int)pnumHigh.Value, (Alarm.Priorities)pcmbPriority.SelectedIndex);
 
             Debug.WriteLine ($"PropertyChanged: Alarm {ea.Device}:{ea.Key} '{ea.Value?.Parameter} {ea.Value?.Enabled} {ea.Value?.Low} {ea.Value?.High}'");
             PropertyChanged?.Invoke (this, ea);

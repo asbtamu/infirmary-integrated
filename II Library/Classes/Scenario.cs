@@ -401,6 +401,11 @@ namespace II {
                     /* If the load fails... just bail on the actual value parsing and continue the load process */
                 }
 
+                // Older Scenario Editor builds could save a default that points at a deleted
+                // progression; it has no destination, so the scenario would stall on this step
+                if (DefaultProgression is not null && !Progressions.Contains (DefaultProgression))
+                    DefaultProgression = null;
+
                 sRead.Close ();
             }
 
