@@ -57,6 +57,29 @@ namespace Tests {
             return step;
         }
 
+        /* About one step in sixty encrypts to text starting with "+". Such a step used to be lost on the
+         * way to the room: the "+" became a space in the URL and the reader trimmed it off. */
+        [TestMethod]
+        public async Task StepStartingWithPlus_ReachesTheRoom () {
+            if (_Relay is null) { Assert.Inconclusive ("python not available"); return; }
+
+            Scenario.Step step;
+            do {
+                step = await StepWithHR (141);
+            } while (!Encryption.EncryptAES (step.Save ()).StartsWith ('+'));
+
+            Mirror host = Host ();
+            Server server = new (new II.Timer ());
+            Assert.AreEqual (Server.ServerResponse.Success, await host.PostStep (step, server));
+
+            Mirror client = new (new II.Timer ()) {
+                Status = Mirror.Statuses.CLIENT, ServerAddress = _Url, Accession = host.Accession, PasswordAccess = host.PasswordAccess,
+            };
+            (Server.ServerResponse resp, Scenario.Step? got) = await server.Get_StepMirror (client);
+            Assert.AreEqual (Server.ServerResponse.Success, resp);
+            Assert.AreEqual (141, got?.Physiology?.HR);
+        }
+
         /* No relay address must never fall back to upstream's public server */
         [TestMethod]
         public async Task NoServerAddress_FailsClosed () {
@@ -201,8 +224,9 @@ namespace Tests {
             }
         }
 
-        /* About one II post in 64 encrypts to base64 that begins with '+'. II sends it unencoded, so the
-         * relay stores a leading space; a refused post must still hand that patient back readable. */
+        /* About one post in 64 encrypts to base64 that begins with '+'. A writer that sends it unescaped,
+         * as II builds before the escaping fix do, has it stored with a leading space; a refused post must
+         * still hand that patient back readable. */
         [TestMethod]
         public async Task RefusedPost_ReadsAPatientStoredWithALeadingSpace () {
             if (_Relay is null) Assert.Inconclusive ("Python not available");
@@ -211,7 +235,11 @@ namespace Tests {
             for (int i = 0; !Encryption.EncryptAES (text = $"HR:{i}\n").StartsWith ('+'); i++) ;
 
             Mirror host = Host ();
-            Assert.AreEqual (Server.ServerResponse.Success, await Server.Post_StepMirror (host, text, DateTime.UtcNow));
+            Assert.AreEqual ("ENTRY_ADDED", await _Ehr.GetStringAsync ($"{_Url}mirror_post.php?accession={host.Accession}"
+                + $"&key_access={Encryption.HashSHA256 ("ACCESS1")}&key_edit={Encryption.HashSHA256 ("EDIT1")}"
+                + $"&patient={Encryption.EncryptAES (text)}&updated=2026/01/01%2000:00:01"));        // Unescaped on purpose
+            StringAssert.Contains (await _Ehr.GetStringAsync ($"{_Url}mirror_get.php?accession={host.Accession}"
+                + $"&accesshash={Encryption.HashSHA256 ("ACCESS1")}&observe=1"), "\n ");                // Stored with the space
 
             host.Seen = "stale";
             Assert.AreEqual (Server.ServerResponse.Conflict, await Server.Post_StepMirror (host, "HR:1\n", DateTime.UtcNow.AddSeconds (1)));

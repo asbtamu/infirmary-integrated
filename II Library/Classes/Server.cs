@@ -85,7 +85,10 @@ namespace II.Server {
                 string updated, step;
                 using (StringReader sr = new (await resp.Content.ReadAsStringAsync ())) {
                     updated = (await sr.ReadLineAsync ())?.Trim () ?? "";
-                    step = (await sr.ReadLineAsync ())?.Trim () ?? "";
+                    /* Not trimmed: a sender that leaves "+" unencoded has it stored as a space, and a
+                     * patient whose text starts or ends with one lost that character here. About one
+                     * step in sixty starts with "+", and such a step never reached its room. */
+                    step = await sr.ReadLineAsync () ?? "";
                 }
 
                 if (String.IsNullOrEmpty (updated) || String.IsNullOrEmpty (step))
@@ -141,7 +144,9 @@ namespace II.Server {
                     $"{m.ServerAddress}{(m.ServerAddress.EndsWith ('/') ? String.Empty : '/')}"
                     + $"mirror_post.php?accession={m.Accession}"
                     + $"&key_access={Encryption.HashSHA256 (m.PasswordAccess)}&key_edit={Encryption.HashSHA256 (m.PasswordEdit)}"
-                    + $"&patient={Encryption.EncryptAES (pStr)}&updated={Utility.DateTime_ToString (pUp)}"
+                    /* Escaped, so "+" in the base64 arrives as "+" and not as a space: rooms still on a
+                     * build that trims the line (see Get_StepMirror) then receive every step too */
+                    + $"&patient={Uri.EscapeDataString (Encryption.EncryptAES (pStr))}&updated={Utility.DateTime_ToString (pUp)}"
                     + (m.Seen.Length > 0 ? $"&seen={m.Seen}" : ""));
                 
                 HttpResponseMessage resp = await _Http.GetAsync (requri);
@@ -156,7 +161,8 @@ namespace II.Server {
                      * stored; the relay hands back the room as it stands (updated, patient, source). */
                     if (server_code == "CONFLICT") {
                         string updated = (await sr.ReadLineAsync ())?.Trim () ?? "";
-                        /* Not trimmed: base64 that begins or ends with '+' is stored with a space there */
+                        /* Not trimmed: a writer that sends its base64 unescaped (older II builds) has a
+                         * leading or trailing '+' stored as a space */
                         string patient = Encryption.DecryptAES (((await sr.ReadLineAsync ()) ?? "").Replace (' ', '+'));
                         m.Conflict = (updated, patient, (await sr.ReadLineAsync ())?.Trim () ?? "");
                         return ServerResponse.Conflict;

@@ -147,7 +147,10 @@ namespace Tests {
                 StringAssert.Contains (html, "Chest &lt;pain&gt;");          // Encoded, not injected
                 StringAssert.Contains (html, "<li>ROSC</li>");               // Authored but not reached
                 Assert.IsFalse (html.Contains ("<li>Baseline</li>"));
-                StringAssert.Contains (html, "Not enough vitals samples");    // Run lasted < 0.1 s: no chart, no divide-by-zero
+                /* A run under 0.05 s has no chart; a slow first run after a build lasts longer and draws one.
+                 * Either is right: the point is no divide-by-zero. (This line used to demand "no chart" and
+                 * failed about once in twenty runs.) */
+                Assert.IsTrue (html.Contains ("Not enough vitals samples") || html.Contains ("<svg"));
             } finally {
                 if (Directory.Exists (dir))
                     Directory.Delete (dir, true);
