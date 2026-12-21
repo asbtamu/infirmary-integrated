@@ -388,7 +388,9 @@ namespace II {
         // Allows for pulling historical sets of vital signs; useful for calculating beat times after electromechanical delay has caused additional
         // cardiac events to take over the newest set of vital signs!
         public Vital_Signs GetLastVS (PhysiologyEventTypes pe, int amountEvents = 1) {
-            var peList = ListPhysiologyEvents.Where (p => p.EventType == pe).ToList ();
+            List<PhysiologyEventArgs> peList;
+            lock (lockListPhysiologyEvents)                 // The timer thread adds to this list while it is read
+                peList = ListPhysiologyEvents.Where (p => p.EventType == pe).ToList ();
             if (peList.Count < (2 + amountEvents))
                 return VS_Actual;
 
@@ -580,6 +582,24 @@ namespace II {
             PhysiologyEvent?.Invoke (this, ea);
 
             return Task.CompletedTask;
+        }
+
+        /* A step change hands the leaving step's recent events to the arriving one (numerics such as HR
+         * are worked out from them). Both lists are touched by the timer thread, so each is locked, one
+         * at a time. Events the arriving step already holds are skipped: going back and forth between
+         * two steps used to double both lists every time, and the unlocked copy could throw mid-change. */
+        public void CarryEventsFrom (Physiology? from) {
+            if (from is null || ReferenceEquals (from, this))
+                return;
+
+            List<PhysiologyEventArgs> carried;
+            lock (from.lockListPhysiologyEvents)
+                carried = new (from.ListPhysiologyEvents);
+
+            lock (lockListPhysiologyEvents) {
+                HashSet<PhysiologyEventArgs> held = new (ListPhysiologyEvents);
+                ListPhysiologyEvents.AddRange (carried.Where (ea => !held.Contains (ea)));
+            }
         }
 
         public void CleanListPhysiologyEvents () {
