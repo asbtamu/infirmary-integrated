@@ -13,6 +13,17 @@ sends and parses, so II needs no change beyond the server address:
                                                                     II Command's "receiving" indicator)
     GET /version.php                                             -> "" (the fork's update check is off)
 
+Added here so a second writer (an EHR posting a patient) and II Command can share a room. All three
+are optional; a request without them behaves exactly as upstream's:
+
+    mirror_post.php  &seen=    the "updated" value the poster last saw for this room. If the room has
+                               changed since, nothing is stored and the reply is
+                               "CONFLICT\\nupdated\\npatient\\nsource\\n" (the room as it stands), so the
+                               poster can adopt it instead of overwriting it. II Command sends this.
+    mirror_post.php  &source=  who is posting (letters and digits, 16 at most), kept with the room and
+                               handed back in a CONFLICT so a log can say where a change came from.
+    mirror_get.php   &observe=1  read without counting as a room PC: "receiving" is not touched.
+
 Values are parsed the way PHP's $_GET does ('+' becomes a space); the client already turns spaces
 back into '+' when it reads a step (Server.Get_StepMirror), so this must not "fix" it.
 
@@ -53,7 +64,10 @@ class Store:
             del self._rows[acc]
             log.info("dropped stale accession %s", acc)
 
-    def post(self, accession: str, key_access: str, key_edit: str, patient: str, updated: str) -> str:
+    def post(self, accession: str, key_access: str, key_edit: str, patient: str, updated: str,
+             seen: str = "", source: str = "") -> str:
+        updated, seen = updated.strip(), seen.strip()   # Compared as text below; stray spaces must not differ
+        source = source if source.isalnum() and len(source) <= 16 else ""
         with self._lock:
             self._purge()
             row = self._rows.get(accession)
@@ -62,21 +76,25 @@ class Store:
                     return "EXCEPTION"
                 self._rows[accession] = {"key_access": key_access, "key_edit": key_edit,
                                          "patient": patient, "updated": updated, "read": None,
-                                         "posted": time.monotonic()}
+                                         "source": source, "posted": time.monotonic()}
                 log.info("new accession %s", accession)
                 return "ENTRY_ADDED"
             if not hmac.compare_digest(row["key_edit"], key_edit):
                 log.warning("bad edit password for %s", accession)
                 return "BAD_PASSWORD"
-            row.update(key_access=key_access, patient=patient, updated=updated, posted=time.monotonic())
+            if seen and seen != row["updated"]:     # Someone else wrote since this poster last looked
+                return "CONFLICT\n%s\n%s\n%s\n" % (row["updated"], row["patient"], row["source"])
+            row.update(key_access=key_access, patient=patient, updated=updated, source=source,
+                       posted=time.monotonic())
             return "ENTRY_UPDATED"
 
-    def get(self, accession: str, accesshash: str) -> str:
+    def get(self, accession: str, accesshash: str, observe: bool = False) -> str:
         with self._lock:
             row = self._rows.get(accession)
             if row is None or not hmac.compare_digest(row["key_access"], accesshash):
                 return ""
-            row["read"] = time.monotonic()
+            if not observe:
+                row["read"] = time.monotonic()
             return "%s\n%s\n" % (row["updated"], row["patient"])
 
     def status(self, accession: str, key_edit: str) -> str:
@@ -100,9 +118,10 @@ class Handler(BaseHTTPRequestHandler):
         a = lambda k: q.get(k, "")
         route = parts.path.rstrip("/").rsplit("/", 1)[-1]
         if route == "mirror_post.php":
-            body = self.store.post(a("accession"), a("key_access"), a("key_edit"), a("patient"), a("updated"))
+            body = self.store.post(a("accession"), a("key_access"), a("key_edit"), a("patient"), a("updated"),
+                                   a("seen"), a("source"))
         elif route == "mirror_get.php":
-            body = self.store.get(a("accession"), a("accesshash"))
+            body = self.store.get(a("accession"), a("accesshash"), a("observe") == "1")
         elif route == "mirror_status.php":
             body = self.store.status(a("accession"), a("key_edit"))
         elif route == "version.php":
