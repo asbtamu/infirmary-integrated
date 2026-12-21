@@ -21,6 +21,15 @@ namespace Tests {
         }
 
         [TestMethod]
+        public void SessionCode_LettersDigitsHyphensOnly () {
+            Assert.AreEqual ("AB12-cd", SessionLog.CleanSessionCode ("  AB12-cd "));
+            Assert.AreEqual ("", SessionLog.CleanSessionCode (null));                   // Clearing it is allowed
+            Assert.IsNull (SessionLog.CleanSessionCode ("Jane Doe"));
+            Assert.IsNull (SessionLog.CleanSessionCode ("=1+1"));
+            Assert.IsNull (SessionLog.CleanSessionCode (new string ('a', 33)));
+        }
+
+        [TestMethod]
         public void LogWritesCsvAndReport () {
             string dir = Path.Combine (Path.GetTempPath (), "ii-sessionlog-" + Guid.NewGuid ().ToString ("N"));
 

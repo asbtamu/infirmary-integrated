@@ -30,6 +30,7 @@ namespace IICMD {
             this.GetControl<TextBox> ("tbAccession").Text = session.Mirror.Accession;
             this.GetControl<TextBox> ("tbPasswordAccess").Text = session.Mirror.PasswordAccess;
             this.GetControl<TextBox> ("tbPasswordEdit").Text = session.Mirror.PasswordEdit;
+            this.GetControl<TextBox> ("tbSessionCode").Text = session.SessionCode;
 
             if (session.IsBroadcasting) {
                 this.GetControl<TextBox> ("tbAccession").IsEnabled = false;
@@ -47,6 +48,11 @@ namespace IICMD {
             if (Session is null) {
                 Close ();
                 return;
+            }
+
+            if (!Session.SetSessionCode (this.GetControl<TextBox> ("tbSessionCode").Text)) {
+                this.GetControl<TextBlock> ("txtNote").Text = "Session code must be letters, digits and hyphens only, 32 at most.";
+                return;                                         // Keep the dialog open to fix it
             }
 
             string name = (this.GetControl<TextBox> ("tbName").Text ?? "").Trim ();

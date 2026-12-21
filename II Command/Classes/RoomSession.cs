@@ -21,6 +21,9 @@ namespace IICMD {
 
     public class RoomSession : IDisposable {
         public string RoomName = "Room";
+
+        /* The EHR's code for the session this room is running; "" when there is none */
+        public string SessionCode { get; private set; } = "";
         public string? ScenarioFilePath;
 
         public II.Timer Timer_Simulation = new ();
@@ -144,6 +147,8 @@ namespace IICMD {
             Log = new SessionLog (RoomName,
                 !String.IsNullOrEmpty (Scenario.Name) ? Scenario.Name : Path.GetFileNameWithoutExtension (filepath));
             LogEvent ("session_start", $"Loaded {Path.GetFileName (filepath)}", CurrentVitals ());
+            if (SessionCode.Length > 0)
+                LogEvent ("session_code", SessionCode);         // Every run's log names its session
 
             return true;
         }
@@ -292,6 +297,19 @@ namespace IICMD {
         /* Credentials are fixed per physical room: set once, saved in the layout, baked into
          * that room PC's launcher. Refused while LIVE so a room never silently changes identity
          * under a connected client. Accession must be alphanumeric (relay + client both enforce). */
+        /* Logged as its own row each time it changes (also to ""), so the latest session_code row
+         * before any event is the one that applies. False if the code has characters it may not have. */
+        public bool SetSessionCode (string? code) {
+            if (SessionLog.CleanSessionCode (code) is not string clean)
+                return false;
+
+            if (clean != SessionCode) {
+                SessionCode = clean;
+                LogEvent ("session_code", clean);
+            }
+            return true;
+        }
+
         public bool SetCredentials (string accession, string passwordAccess, string passwordEdit, out string? error) {
             error = null;
 
