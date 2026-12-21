@@ -231,7 +231,7 @@ namespace II {
 
                 if (stepFrom != null) {
                     // Carry physiology event list (for numerics e.g. HR calculation) from previous step
-                    Current?.Physiology?.ListPhysiologyEvents.AddRange (stepFrom?.Physiology?.ListPhysiologyEvents ?? new List<Physiology.PhysiologyEventArgs> ());
+                    Current?.Physiology?.CarryEventsFrom (stepFrom?.Physiology);
                     await (stepFrom?.Physiology?.Deactivate () ?? Task.CompletedTask);                   // Additional unlinking of events and timers!
                 }
             }
@@ -260,7 +260,7 @@ namespace II {
 
                 if (stepFrom != null) {
                     // Carry physiology event list (for numerics e.g. HR calculation) from previous step
-                    Current?.Physiology?.ListPhysiologyEvents.AddRange (stepFrom?.Physiology?.ListPhysiologyEvents ?? new List<Physiology.PhysiologyEventArgs> ());
+                    Current?.Physiology?.CarryEventsFrom (stepFrom?.Physiology);
                     await (stepFrom?.Physiology?.Deactivate () ?? Task.CompletedTask);                   // Additional unlinking of events and timers!
                 }
             }
@@ -294,7 +294,7 @@ namespace II {
 
                 if (stepFrom != null) {
                     // Carry physiology event list (for numerics e.g. HR calculation) from previous step
-                    Current?.Physiology?.ListPhysiologyEvents.AddRange (stepFrom?.Physiology?.ListPhysiologyEvents ?? new List<Physiology.PhysiologyEventArgs> ());
+                    Current?.Physiology?.CarryEventsFrom (stepFrom?.Physiology);
                     await (stepFrom?.Physiology?.Deactivate () ?? Task.CompletedTask);                   // Additional unlinking of events and timers!
                 }
             }
