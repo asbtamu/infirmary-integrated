@@ -350,7 +350,7 @@ namespace IISE {
 #endif
 
             sw.Close ();
-            File.Move (tmppath, filepath, true);
+            System.IO.File.Move (tmppath, filepath, true);
         }
 
         public void MenuFileNew_Click (object sender, RoutedEventArgs e)
