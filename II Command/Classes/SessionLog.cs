@@ -69,16 +69,18 @@ namespace IICMD {
             Append (Header);
         }
 
-        public void Add (string evt, string? step = null, string? detail = null, Vitals? vitals = null, string? stepUuid = null)
-            => Add (new Entry (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals, stepUuid));
+        /* Timed, numbered and written under one lock: seq order is file order, and elapsed_s never
+         * steps backwards from one row to the next (a consumer rejects a log where it does) */
+        public void Add (string evt, string? step = null, string? detail = null, Vitals? vitals = null, string? stepUuid = null) {
+            lock (_Lock)
+                Write (DateTime.Now, Math.Round (_Clock.Elapsed.TotalSeconds, 1), evt, step, detail, vitals, stepUuid);
+        }
 
-        private void Add (Entry e) {
-            /* Numbered and written under one lock, so seq order is file order */
-            lock (_Lock) {
-                e = e with { Seq = ++_Seq };
-                Entries.Add (e);
-                Append (ToCsv (e));
-            }
+        /* Caller holds _Lock and read the clock inside it */
+        private void Write (DateTime now, double elapsed, string evt, string? step, string? detail, Vitals? vitals, string? stepUuid) {
+            Entry e = new (now, elapsed, evt, step, detail, vitals, stepUuid, ++_Seq);
+            Entries.Add (e);
+            Append (ToCsv (e));
         }
 
         public string ToCsv (Entry e) {
@@ -129,19 +131,22 @@ namespace IICMD {
          * json is given that number and the row's own time (UTC) and elapsed seconds, so the three agree.
          * Returns the .svg's path. */
         public string WriteStrip (string svg, Func<int, DateTime, double, string> json, string lead, string? step = null, string? stepUuid = null, Vitals? vitals = null) {
-            int id = System.Threading.Interlocked.Increment (ref _Strips);
-            DateTime now = DateTime.Now;
-            double elapsed = Math.Round (_Clock.Elapsed.TotalSeconds, 1);
+            /* One lock for the clock, the files and the row: no other row can land in between with a later time */
+            lock (_Lock) {
+                int id = ++_Strips;
+                DateTime now = DateTime.Now;
+                double elapsed = Math.Round (_Clock.Elapsed.TotalSeconds, 1);
 
-            string name = $"{Path.GetFileNameWithoutExtension (FilePath)}_strip_{id:000}_{lead}.svg";
-            string path = Path.Combine (Path.GetDirectoryName (FilePath)!, name);
+                string name = $"{Path.GetFileNameWithoutExtension (FilePath)}_strip_{id:000}_{lead}.svg";
+                string path = Path.Combine (Path.GetDirectoryName (FilePath)!, name);
 
-            Directory.CreateDirectory (Path.GetDirectoryName (path)!);
-            File.WriteAllText (path, svg);
-            File.WriteAllText (Path.ChangeExtension (path, ".json"), json (id, now.ToUniversalTime (), elapsed));
-            Add (new Entry (now, elapsed, "strip", step, name, vitals, stepUuid));     // Vitals: what the numbers read when the strip was taken
+                Directory.CreateDirectory (Path.GetDirectoryName (path)!);
+                File.WriteAllText (path, svg);
+                File.WriteAllText (Path.ChangeExtension (path, ".json"), json (id, now.ToUniversalTime (), elapsed));
+                Write (now, elapsed, "strip", step, name, vitals, stepUuid);       // Vitals: what the numbers read when the strip was taken
 
-            return path;
+                return path;
+            }
         }
 
         /* II's names use "__" in places (AV_Block__1st_Degree); readers get single spaces */

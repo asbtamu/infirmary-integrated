@@ -82,6 +82,28 @@ namespace Tests {
         }
 
         [TestMethod]
+        public void ElapsedNeverStepsBack_AcrossThreads () {
+            string dir = Path.Combine (Path.GetTempPath (), "ii-sessionlog-" + Guid.NewGuid ().ToString ("N"));
+
+            try {
+                SessionLog log = new ("Room 1", "Test", dir);
+                System.Threading.Tasks.Parallel.For (0, 400, i => log.Add ("vitals", "Baseline"));
+
+                var rows = File.ReadAllLines (log.FilePath).Skip (1).Select (l => l.Split (',')).ToList ();
+                Assert.AreEqual (400, rows.Count);
+                for (int i = 0; i < rows.Count; i++) {
+                    Assert.AreEqual ((i + 1).ToString (), rows [i] [^1]);                               // seq is file order
+                    if (i > 0)
+                        Assert.IsTrue (double.Parse (rows [i] [1], System.Globalization.CultureInfo.InvariantCulture)
+                            >= double.Parse (rows [i - 1] [1], System.Globalization.CultureInfo.InvariantCulture));
+                }
+            } finally {
+                if (Directory.Exists (dir))
+                    Directory.Delete (dir, true);
+            }
+        }
+
+        [TestMethod]
         public void LogWritesCsvAndReport () {
             string dir = Path.Combine (Path.GetTempPath (), "ii-sessionlog-" + Guid.NewGuid ().ToString ("N"));
 
