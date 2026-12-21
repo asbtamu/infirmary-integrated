@@ -122,6 +122,7 @@ namespace IISIM {
          *                                                    auto-joins a mirror session as client
          *   IISIM --monitor [--fullscreen]                   opens the patient monitor on launch,
          *                                                    optionally fullscreened (for student-room displays)
+         *   --receive with --monitor                         also hides this control window (see LockToMonitor)
          */
 
         private async Task ProcessStartArguments () {
@@ -179,7 +180,21 @@ namespace IISIM {
 
                 if (optFullscreen && Instance.Device_Monitor is not null)
                     Instance.Device_Monitor.WindowState = WindowState.FullScreen;
+
+                if (optReceive && Instance.Device_Monitor is not null)
+                    LockToMonitor (Instance.Device_Monitor);
             }
+        }
+
+        /* A room display (--receive --monitor) shows the monitor and nothing else. This window holds the
+         * instructor's controls, so it is taken off screen, off the taskbar and out of Alt+Tab: a learner
+         * at the room PC must not be able to reach it and change the patient. With it hidden the monitor is
+         * the only way out of the program, so closing the monitor exits. */
+        private void LockToMonitor (DeviceMonitor monitor) {
+            monitor.Closed += (s, e) => _ = Exit ();
+
+            ShowInTaskbar = false;
+            Hide ();
         }
 
         private async Task MirrorReceiveArguments (string? accession, string? password, string? server) {
