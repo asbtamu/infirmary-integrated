@@ -30,7 +30,7 @@
 			Foreground="DimGray"
 			Margin="0,0,0,8" />
 
-    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
 
       <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Room name" />
       <TextBox Grid.Row="0" Grid.Column="1" Name="tbName" />
@@ -43,6 +43,9 @@
 
       <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Edit password" />
       <TextBox Grid.Row="3" Grid.Column="1" Name="tbPasswordEdit" Watermark="Protects the accession from being overwritten" />
+
+      <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="Session code" />
+      <TextBox Grid.Row="4" Grid.Column="1" Name="tbSessionCode" Watermark="From the EHR, for this session only (optional)" />
     </Grid>
 
     <TextBlock Name="txtNote" FontSize="12" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,4,0,0" />

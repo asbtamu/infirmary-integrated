@@ -153,6 +153,13 @@ namespace IICMD {
         public static string RhythmName (II.Cardiac_Rhythms.Values rhythm)
             => II.Utility.UnderscoreToSpace (rhythm.ToString ()).Replace ("  ", " ");
 
+        /* A session code ties a log to one session in the EHR, which issues it. Trimmed; null if it is
+         * not letters, digits and hyphens (32 at most), so nothing personal can be typed into the log. */
+        public static string? CleanSessionCode (string? code) {
+            code = (code ?? "").Trim ();
+            return System.Text.RegularExpressions.Regex.IsMatch (code, "^[A-Za-z0-9-]{0,32}$") ? code : null;
+        }
+
         public static string SanitizeFilename (string name) {
             foreach (char c in Path.GetInvalidFileNameChars ())
                 name = name.Replace (c, '_');
