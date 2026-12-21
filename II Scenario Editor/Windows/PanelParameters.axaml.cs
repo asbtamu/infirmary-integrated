@@ -53,6 +53,13 @@ namespace IISE.Windows {
         }
 
         public async Task SetStep (Scenario.Step? step) {
+            if (step is not null && step == Step) {
+                // Same step (renamed, or clicked again): only the caption can differ. Refilling
+                // every control on each keystroke made the step editor lag
+                this.GetControl<Label> ("lblActiveStep").Content = $"Editing Step: {Step.Name} ({Step.Description})";
+                return;
+            }
+
             Step = step;
             Physiology = Step?.Physiology;
 

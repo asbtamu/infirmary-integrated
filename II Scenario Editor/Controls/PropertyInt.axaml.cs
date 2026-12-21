@@ -100,6 +100,9 @@ namespace IISE.Controls {
         private void SendPropertyChange (object? sender, EventArgs e) {
             NumericUpDown numValue = this.GetControl<NumericUpDown> ("numValue");
 
+            if (numValue.Value is null)         // Box emptied: the cast below would crash the app
+                return;
+
             PropertyIntEventArgs ea = new PropertyIntEventArgs ();
             ea.Key = Key;
             ea.Value = (int)numValue.Value;

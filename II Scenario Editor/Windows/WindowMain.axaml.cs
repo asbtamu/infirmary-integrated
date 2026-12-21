@@ -113,13 +113,18 @@ namespace IISE {
                 };
                 DialogMessage.Responses? response = await dlg.AsyncShow (this);
 
-                if (response != null && response == DialogMessage.Responses.Yes)
+                if (response != null && response == DialogMessage.Responses.Yes) {
+                    ExitConfirmed = true;
                     await Instance?.Exit ();
-                else
+                } else
                     return;
-            } else
+            } else {
+                ExitConfirmed = true;
                 await Instance?.Exit ();
+            }
         }
+
+        private bool ExitConfirmed = false;
 
         private async Task<bool> PromptUnsavedWork () {
             DialogMessage dlg = new () {
@@ -218,14 +223,26 @@ namespace IISE {
                 if (String.IsNullOrEmpty (filepath))
                     return;
 
-                SaveFilePath = filepath;
-                await SaveFile (filepath);
+                try {
+                    await SaveFile (filepath);
+                    SaveFilePath = filepath;
+                } catch (Exception e) {
+                    // Without this the failure vanished and the author believed the work was saved
+                    DialogMessage dlg = new () {
+                        Title = "Failed to Save",
+                        Message = $"The Scenario was NOT saved: {e.Message}",
+                        Option = DialogMessage.Options.OK,
+                        Indicator = DialogMessage.Indicators.InfirmaryIntegratedScenarioEditor
+                    };
+
+                    await dlg.AsyncShow (this);
+                }
             }
         }
 
         private async Task<string> LoadDialog () {
             OpenFileDialog dlg = new ();
-            dlg.Title = "Save Simulation";
+            dlg.Title = "Open Simulation";
             dlg.Filters.Add (new FileDialogFilter () { Name = "Infirmary Integrated Simulation", Extensions = { "ii" } });
             dlg.Filters.Add (new FileDialogFilter () { Name = "All Files", Extensions = { "*" } });
             dlg.AllowMultiple = false;
@@ -246,9 +263,11 @@ namespace IISE {
         }
 
         private async Task<Scenario?> LoadFile (string filepath) {
-            StreamReader sr = new StreamReader (filepath);
+            StreamReader? sr = null;
 
             try {
+                sr = new StreamReader (filepath);       // Inside the try: a locked file must show "Unable to Load", not fail silently
+
                 // Read savefile metadata indicating data formatting
                 // Supports II:T1 file structure
                 string metadata = sr.ReadLine ();
@@ -291,7 +310,7 @@ namespace IISE {
             } catch {
                 return null;
             } finally {
-                sr.Close ();
+                sr?.Close ();
             }
         }
 
@@ -316,7 +335,7 @@ namespace IISE {
             sb.AppendLine ($"{dent}> End: Scenario");
 
             // Save in II:T1 format
-            StreamWriter sw = new StreamWriter (filepath);
+            using StreamWriter sw = new StreamWriter (filepath);
             await sw.WriteLineAsync (".ii:t1");                                            // Metadata (type 1 savefile)
 
             await sw.WriteLineAsync (Encryption.HashSHA256 (sb.ToString ()));              // Hash for validation
@@ -373,6 +392,13 @@ namespace IISE {
         }
         
         private void OnClosing (object? sender, WindowClosingEventArgs e) {
+            // The window's X used to close at once and lose unsaved work; ask first, like File > Exit
+            if (!ExitConfirmed && !e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing) {
+                e.Cancel = true;
+                _ = Exit (true);
+                return;
+            }
+
             if (Instance?.Settings.UI is not null && WindowStatus == WindowStates.Active) {
                 Instance.Settings.UI.ScenarioEditor = new() {
                     X = Position.X,
@@ -388,8 +414,8 @@ namespace IISE {
 
         private void OnClosed (object sender, EventArgs e) {
             WindowStatus = WindowStates.Closed;
-            
-            Exit ();
+
+            _ = Exit (false);       // Already closed: nothing left to confirm
         }
     }
 }

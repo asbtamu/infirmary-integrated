@@ -62,7 +62,8 @@ namespace IISE.Controls {
 
         public Task SetEndStep_Fill (Color color) {
             Border end = this.GetControl<Border> ("brdStepEnd");
-            end.Background = new SolidColorBrush(color);
+            if ((end.Background as SolidColorBrush)?.Color != color)         // Called on every layout pass; don't force a repaint
+                end.Background = new SolidColorBrush(color);
 
             return Task.CompletedTask;
         }

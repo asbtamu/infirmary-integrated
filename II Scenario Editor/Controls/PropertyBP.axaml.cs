@@ -113,6 +113,9 @@ namespace IISE.Controls {
                     break;
             }
 
+            if (numSystolic.Value is null || numDiastolic.Value is null)    // Box emptied: the casts below would crash the app
+                return;
+
             for (int i = 0; i < keys.Count; i++) {
                 ea = new PropertyIntEventArgs ();
 

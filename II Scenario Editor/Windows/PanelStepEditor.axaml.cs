@@ -173,7 +173,11 @@ namespace IISE.Windows {
             // Deletes a progression via this route
             if (e.ToDelete) {
                 ISelectedStep?.Step.Progressions.Remove (prog);
-                _ = UpdateProgressionViewModel ();
+
+                if (ISelectedStep?.Step.DefaultProgression == prog)     // Don't keep a default that points at a deleted progression
+                    ISelectedStep.Step.DefaultProgression = null;
+
+                _ = UpdateViewModel ();
 
                 _ = UpdateIProgressions ();
                 _ = DrawIProgressions ();
@@ -338,9 +342,12 @@ namespace IISE.Windows {
             }
 
             foreach (ItemStep s in ISteps) {
-                // Nullify any default progression pointers that target the Step being deleted
-                if (s.Step?.DefaultProgression?.UUID == item.UUID && s.Step is not null)
+                // Nullify any default progression/source pointers that target the Step being deleted
+                if (s.Step.DefaultProgression?.DestinationUUID == item.UUID)
                     s.Step.DefaultProgression = null;
+
+                if (s.Step.DefaultSource == item.UUID)
+                    s.Step.DefaultSource = null;
 
                 // Remove all progressions targeting the Step being removed
                 for (int i = s.Step.Progressions.Count - 1; i >= 0; i--) {
@@ -351,6 +358,10 @@ namespace IISE.Windows {
 
             // Remove the Step from the Scenario model
             Scenario.Steps.RemoveAll (s => s.UUID == item.UUID);
+
+            // Deleting the starting Step must not leave the Scenario starting nowhere
+            if (Scenario.BeginStep == item.UUID)
+                Scenario.BeginStep = Scenario.Steps.FirstOrDefault ()?.UUID;
 
             // If that was the last Step... create a new "initial" Step
             if (Scenario.Steps.Count == 0) {
@@ -439,7 +450,6 @@ namespace IISE.Windows {
             foreach (ItemStep.Progression ip in IProgressions) {
                 ip.StartPoint = new Point (ip.Step.Bounds.Left + ip.StepEnd.Bounds.Left + ip.StepEnd.Width, ip.Step.Bounds.Center.Y);
                 ip.EndPoint = new Point (ip.StepTo.Bounds.Left, ip.StepTo.Bounds.Center.Y);
-                ip.InvalidateVisual ();
             }
 
             return Task.CompletedTask;
@@ -461,8 +471,8 @@ namespace IISE.Windows {
                 foreach (Scenario.Step.Progression prog in istep.Step.Progressions) {
                     ItemStep? itemTo = ISteps.Find (s => s.UUID == prog.DestinationUUID);
 
-                    if (itemTo == null)
-                        throw new IndexOutOfRangeException ();
+                    if (itemTo == null)         // File has a progression to a missing Step: skip it, keep drawing the rest
+                        continue;
 
                     ItemStep.Progression p = new (istep, itemTo, istep.IStepEnd, prog);
                     istep.Progressions.Add (p);
@@ -694,18 +704,24 @@ namespace IISE.Windows {
                 Point deltaPosition = p - (Point)PointerPosition;
                 PointerPosition = p;
 
-                double left = ISelectedStep.Bounds.Left + deltaPosition.X;
-                double top = ISelectedStep.Bounds.Top + deltaPosition.Y;
+                // Bounds only updates once per layout pass; the mouse reports faster than that, so
+                // building on Bounds drops movement and the step trails the cursor
+                double curLeft = Canvas.GetLeft (ISelectedStep), curTop = Canvas.GetTop (ISelectedStep);
+                if (double.IsNaN (curLeft)) curLeft = ISelectedStep.Bounds.Left;      // Never positioned yet
+                if (double.IsNaN (curTop)) curTop = ISelectedStep.Bounds.Top;
+
+                double left = curLeft + deltaPosition.X;
+                double top = curTop + deltaPosition.Y;
 
                 if (left > 0 && (left < ICanvas.Bounds.Width - ISelectedStep.Bounds.Width))
-                    Canvas.SetLeft (ISelectedStep, left);
+                    Canvas.SetLeft (ISelectedStep, curLeft = left);
 
                 if (top > 0 && (top < ICanvas.Bounds.Height - ISelectedStep.Bounds.Height))
-                    Canvas.SetTop (ISelectedStep, top);
+                    Canvas.SetTop (ISelectedStep, curTop = top);
 
                 /* Set Step's metadata for saving/loading positioning data */
-                ISelectedStep.Step.IISEPositionX = (int)ISelectedStep.Bounds.Left;
-                ISelectedStep.Step.IISEPositionY = (int)ISelectedStep.Bounds.Top;
+                ISelectedStep.Step.IISEPositionX = (int)curLeft;
+                ISelectedStep.Step.IISEPositionY = (int)curTop;
 
                 _ = DrawIProgressions ();
             }

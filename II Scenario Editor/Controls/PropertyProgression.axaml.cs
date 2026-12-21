@@ -53,7 +53,7 @@ namespace IISE.Controls {
             lblProgressionProperty.Content = $"Progression To: {StepToName}";
 
             if (!isInitiated) {
-                txtDescription.TextInput += SendPropertyChange;
+                txtDescription.KeyUp += SendPropertyChange;      // TextInput never reaches us: TextBox handles it first
                 txtDescription.LostFocus += SendPropertyChange;
             }
 
