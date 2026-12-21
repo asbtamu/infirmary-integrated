@@ -23,6 +23,22 @@ The paths and replies are exactly the upstream PHP relay's, so II needs nothing 
 address. `mirror_status.php` is ours; on the upstream relay it is a 404, and the card just shows
 `LIVE`.
 
+## A second writer (an EHR posting a patient)
+
+Anything holding a room's accession and both password hashes can post a patient with
+`mirror_post.php`, exactly as II Command does. Three optional fields, also ours, let such a writer
+and II Command share a room. A request without them behaves as before.
+
+| Field | On | What it does |
+|---|---|---|
+| `seen` | `mirror_post.php` | The `updated` value the poster last saw for the room. If the room has changed since, nothing is stored and the reply is `CONFLICT`, then three lines: the room's `updated`, its `patient`, and the `source` of whoever wrote it. II Command sends `seen`, so it adopts another writer's patient instead of overwriting it. A writer that leaves `seen` out is never refused. |
+| `source` | `mirror_post.php` | Who is posting: letters and digits, 16 at most (anything else is dropped). Kept with the room and returned in a `CONFLICT`, so II Command's session log can say where a change came from. |
+| `observe=1` | `mirror_get.php` | Reads the room without counting as a room PC. The **receiving** indicator is not touched. |
+
+The last accepted post wins. A writer should read with `observe=1` first and send an `updated`
+later than the room's current one, because room PCs ignore a post that is not newer than the last
+one they applied.
+
 ## Install (once, on the relay PC)
 
 1. Copy `mirror_relay.py`, `install-mirror-relay.ps1` and `Install-Relay.cmd` to a USB drive
@@ -45,6 +61,9 @@ Manage it in Task Scheduler as **II Mirror Relay** (or `Restart-ScheduledTask "I
 memory only, and II Command re-posts every 5 s.
 
 ## Capacity and limits
+
+Run by hand, the relay listens on this computer only (`127.0.0.1`). The installer starts it with
+`--bind 0.0.0.0` so the rooms can reach it, and its firewall rule limits who can.
 
 Twelve rooms is about 2.4 reads a second of a few kilobytes each, so the relay idles. It holds
 at most 500 rooms. The client sends the whole encrypted step **in the URL**. Python's

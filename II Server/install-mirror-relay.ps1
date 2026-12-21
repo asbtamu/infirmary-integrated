@@ -68,7 +68,7 @@ Copy-Item $src $InstallDir -Force
 $python = Find-Python
 
 $action = New-ScheduledTaskAction -Execute $python -WorkingDirectory $InstallDir `
-    -Argument "-I `"$InstallDir\mirror_relay.py`" --port $Port --log `"$LogDir\IIMirrorRelay.log`""
+    -Argument "-I `"$InstallDir\mirror_relay.py`" --bind 0.0.0.0 --port $Port --log `"$LogDir\IIMirrorRelay.log`""
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
